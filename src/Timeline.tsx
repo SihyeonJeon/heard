@@ -109,8 +109,9 @@ export function Timeline({ session, readOnly = false }: { session: Live; readOnl
       end: minute(dinner, step.plannedEnd),
       label: label + (step.ovenId ? " " + step.tempC + "°C" : step.isRest ? ", resting" : ""),
       kind: step.ovenId
-        ? clashes.some(
+        ? board.clashes.some(
             (clash) =>
+              !clash.sharedOverride &&
               clash.dishId === step.dishId &&
               step.plannedStart < clash.toAt &&
               step.plannedEnd > clash.fromAt,

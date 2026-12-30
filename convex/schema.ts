@@ -109,6 +109,7 @@ export default defineSchema({
     takenBy: v.optional(v.id("cooks")),
     takenAt: v.optional(v.number()),
     doneAt: v.optional(v.number()),
+    doneBy: v.optional(v.id("cooks")),
     scheduledId: v.optional(v.id("_scheduled_functions")),
   })
     .index("by_dinner_fireAt", ["dinnerId", "fireAt"])

@@ -134,3 +134,55 @@ it("F1 shelf slots", () => {
     ["bake", 0],
   ]);
 });
+
+it("F6", () => {
+  const fixed = b.steps
+    .filter((step) => step.startMin <= -27)
+    .map((step) => ({
+      ...step,
+      ended: step.endMin <= -27 || step.stepId === "batter",
+      endMin: step.stepId === "batter" ? -27 : step.endMin,
+    }));
+  const done = plan(kitchen, sunday, cooks, { fixed, now: -27, shared });
+  expect(done.steps.find((step) => step.stepId === "bake")).toMatchObject({ startMin: -22, endMin: 0 });
+  expect(done.tickets.find((ticket) => ticket.stepId === "bake" && ticket.kind === "in")?.fireMin).toBe(-22);
+  expect(done.serveShiftMin).toBe(0);
+  expect(done.waits).toEqual([]);
+  const later = plan(kitchen, sunday, cooks, {
+    fixed: fixed.map((step) =>
+      step.stepId === "potatoes-roast" ? { ...step, endMin: step.endMin + 20 } : step,
+    ),
+    now: -26,
+    shared,
+  });
+  expect(
+    later.steps
+      .filter((step) => ["bake", "boil", "stir"].includes(step.stepId))
+      .map((step) => [step.stepId, step.startMin, step.endMin]),
+  ).toEqual([
+    ["bake", -2, 20],
+    ["boil", 5, 20],
+    ["stir", 10, 20],
+  ]);
+  expect(later.serveShiftMin).toBe(20);
+  expect(later.waits).toEqual([{ dishId: "chicken", minutes: 20 }]);
+});
+
+it("P1 keeps the next step fixed while the batter is running even after its planned end", () => {
+  const fixed = [{ stepId: "batter", startMin: -27, endMin: -22, ended: false }];
+  const result = plan(kitchen, [sunday[2]], cooks, { fixed, now: -21 });
+  expect(result.steps[1]).toMatchObject({ stepId: "bake", startMin: -22, endMin: 0 });
+});
+it.each([
+  { now: -17, lastEnd: -20, start: -17 },
+  { now: -25, lastEnd: -19, start: -19 },
+])(
+  "P2 places the remaining bake after both minute $now and the last end $lastEnd",
+  ({ now, lastEnd, start }) => {
+    const fixed = [{ stepId: "batter", startMin: -27, endMin: lastEnd, ended: true }];
+    const result = plan(kitchen, [sunday[2]], cooks, { fixed, now });
+    expect(result.steps[0]).toMatchObject({ startMin: -27, endMin: lastEnd });
+    expect(result.steps[1]).toMatchObject({ startMin: start, endMin: start + 22 });
+    expect(result.serveShiftMin).toBe(start + 22);
+  },
+);

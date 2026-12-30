@@ -37,6 +37,37 @@ export function slotName(count: number, slotIndex: number) {
         ? ["top", "middle", "bottom"][slotIndex]
         : "shelf " + (slotIndex + 1);
 }
+type LocationStep = Pick<Step, "_id" | "dishId" | "order" | "place" | "ovenId" | "handsOn">;
+export function continuesInPlace(steps: LocationStep[], stepId: Step["_id"]) {
+  const current = steps.find((step) => step._id === stepId);
+  if (!current) {
+    return false;
+  }
+  const previous = steps.find((step) => step.dishId === current.dishId && step.order === current.order - 1);
+  return (
+    !!previous && !previous.handsOn && previous.place === current.place && previous.ovenId === current.ovenId
+  );
+}
+export function groupClashes(rows: Doc<"clashes">[]) {
+  const groups = new Map<string, Doc<"clashes">>();
+  for (const row of rows) {
+    if (row.sharedOverride) {
+      continue;
+    }
+    const key =
+      row.kind === "temperature"
+        ? [row.dishId, row.withDishId, row.kind, row.wantC, row.haveC].join(":")
+        : [row.dishId, row.kind].join(":");
+    const group = groups.get(key);
+    if (group) {
+      group.fromAt = Math.min(group.fromAt, row.fromAt);
+      group.toAt = Math.max(group.toAt, row.toAt);
+    } else {
+      groups.set(key, { ...row });
+    }
+  }
+  return [...groups.values()];
+}
 export function display(board: Board, me?: string) {
   const { dinner, dishes, ovens, cooks, steps } = board;
   const wall = (at: number) =>
@@ -57,10 +88,16 @@ export function display(board: Board, me?: string) {
   const cook = (id?: string) => (id === me ? "You" : (cooks.find((member) => member._id === id)?.name ?? ""));
   const oven = (id?: string) =>
     ovens.length === 1 ? "Oven" : "Oven " + ovens.find((ovenRecord) => ovenRecord._id === id)?.label;
-  const title = (ticket: Ticket) =>
-    ticket.kind === "preheat"
-      ? oven(ticket.ovenId) + " to " + ticket.tempC + "°C"
-      : name(ticket.dishId) + (ticket.kind === "do" ? "" : " " + ticket.kind);
+  const title = (ticket: Ticket) => {
+    if (ticket.kind === "preheat") {
+      return oven(ticket.ovenId) + " to " + ticket.tempC + "°C";
+    }
+    const dishName = name(ticket.dishId);
+    if (ticket.kind === "in" && continuesInPlace(steps, ticket.dishStepId)) {
+      return dishName + ": next step";
+    }
+    return dishName + (ticket.kind === "do" ? "" : " " + ticket.kind);
+  };
   const positions = new Map<string, number>();
   for (const id of [...ovens.map((ovenRecord) => ovenRecord._id), "hob"]) {
     const group = steps.filter((step) => (step.ovenId ?? step.place) === id);
@@ -84,7 +121,7 @@ export function display(board: Board, me?: string) {
   }
   const last = (step: Step) =>
     board.history.find((entry) => entry.dishId === step.dishId && entry.place === step.place)?.last;
-  const clashes = board.clashes.filter((clash) => !clash.sharedOverride);
+  const clashes = groupClashes(board.clashes);
   const now = dinner.isSample && dinner.status === "served" ? dinner.serveMin : nowMin(dinner);
   const waits = dishes.flatMap((dish) => {
     const list = steps.filter((step) => step.dishId === dish._id);

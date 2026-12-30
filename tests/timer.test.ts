@@ -31,3 +31,29 @@ it("K20 uses the displayed taker's name on every phone", () => {
   expect(possession("Sam")).toBe("Sam has");
   expect(possession("Priya")).toBe("Priya has");
 });
+
+import { continuesInPlace } from "../src/display";
+it("S1 checks the previous step of the same dish, its equipment and whether it was unattended", () => {
+  const first = {
+    _id: "first" as Id<"dishSteps">,
+    dishId: "dish" as Id<"dishes">,
+    order: 0,
+    place: "oven",
+    ovenId: "one" as Id<"ovens">,
+    handsOn: false,
+  } as const;
+  const second = { ...first, _id: "second" as Id<"dishSteps">, order: 1 };
+  expect(continuesInPlace([second, first], second._id)).toBe(true);
+  expect(continuesInPlace([first, second], first._id)).toBe(false);
+  expect(continuesInPlace([{ ...first, handsOn: true }, second], second._id)).toBe(false);
+  expect(continuesInPlace([{ ...first, ovenId: "two" as Id<"ovens"> }, second], second._id)).toBe(false);
+  expect(
+    continuesInPlace(
+      [
+        { ...first, place: "hob", ovenId: undefined },
+        { ...second, place: "hob", ovenId: undefined },
+      ],
+      second._id,
+    ),
+  ).toBe(true);
+});

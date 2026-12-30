@@ -87,12 +87,37 @@ export const tick = internalMutation({
   },
 });
 
-// Marks a cooking sample served only once its serving time arrives.
+// Finishes open sample tickets at their planned times without moving dinner or overwriting actual times.
 export const finish = internalMutation({
   args: { dinnerId: v.id("dinners") },
   handler: async (ctx, args) => {
     const meal = await ctx.db.get(args.dinnerId);
     if (meal?.isSample && meal.status === "cooking" && meal.serveAt <= Date.now()) {
+      const { steps, tickets } = await board(ctx, meal);
+      const plannedEnds = new Map(steps.map((step) => [step._id, step.plannedEnd]));
+      for (const step of steps) {
+        if (step.actualStart === undefined || step.actualEnd === undefined) {
+          await ctx.db.patch(step._id, {
+            actualStart: step.actualStart ?? step.plannedStart,
+            actualEnd: step.actualEnd ?? step.plannedEnd,
+          });
+        }
+      }
+      for (const ticket of tickets) {
+        if (ticket.doneAt !== undefined) {
+          continue;
+        }
+        const doneBy = ticket.takenBy ?? ticket.suggestedCookId;
+        const doneAt =
+          ticket.kind === "do" || ticket.kind === "out" ? plannedEnds.get(ticket.dishStepId)! : ticket.fireAt;
+        await ctx.db.patch(ticket._id, {
+          takenBy: doneBy,
+          takenAt: ticket.takenAt ?? ticket.fireAt,
+          doneAt,
+          doneBy,
+          scheduledId: undefined,
+        });
+      }
       await ctx.db.patch(meal._id, { status: "served", servedAt: meal.serveAt });
     }
   },

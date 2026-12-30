@@ -20,6 +20,7 @@ type Kitchen = {
   preheatMin: number;
 };
 type Fixed = {
+  ended?: boolean;
   stepId: string;
   startMin: number;
   endMin: number;
@@ -58,7 +59,7 @@ export function range(value: number, min: number, max: number) {
   return value;
 }
 
-// Places started dishes first and returns the timetable, clashes and ticket assignments together.
+// Keeps running dishes fixed and places remaining work around them after each call.
 export function plan(
   kitchen: Kitchen,
   input: Dish[],
@@ -79,17 +80,32 @@ export function plan(
       }
     }
   }
-  const dishes = [...input].sort(
-    (left, right) =>
+  const started = new Map(fixed.map((fixedStep) => [fixedStep.stepId, fixedStep]));
+  const pending = new Map<Dish, Dish>();
+  for (const dish of input) {
+    const running = dish.steps.some((step) => {
+      const timing = started.get(step.id);
+      return timing && !timing.ended;
+    });
+    const steps = dish.steps.filter((step) => !started.has(step.id));
+    if (!running && steps.length) {
+      pending.set(dish, { ...dish, steps });
+    }
+  }
+  const dishes = [...input].sort((first, second) => {
+    const left = pending.get(first) ?? first;
+    const right = pending.get(second) ?? second;
+    return (
       length(right, true) - length(left, true) ||
       length(right) - length(left) ||
-      compare(left.name, right.name),
-  );
+      compare(left.name, right.name)
+    );
+  });
   const ovens = [...kitchen.ovens].sort((left, right) => compare(left.id, right.id));
   const placed: Slot[] = [];
   const clashes: Clash[] = [];
   const waits: { dishId: string; minutes: number }[] = [];
-  const started = new Map(fixed.map((fixedStep) => [fixedStep.stepId, fixedStep]));
+  const earliest = new Map<Dish, number>();
   const ends = new Map<Dish, number>();
   let serveShiftMin = 0;
   function conflicts(slot: Slot, limit: number) {
@@ -158,16 +174,13 @@ export function plan(
     return found;
   }
   for (const dish of dishes) {
-    const first = started.get(dish.steps[0].id);
-    if (!first) {
-      if (now !== undefined) {
-        serveShiftMin = Math.max(serveShiftMin, now + length(dish));
-      }
-      continue;
-    }
-    let at = first.startMin;
+    const remaining = pending.get(dish);
+    let at = -Infinity;
     for (const step of dish.steps) {
       const fixedStep = started.get(step.id);
+      if (remaining && !fixedStep) {
+        break;
+      }
       const slot: Slot = {
         dish,
         step,
@@ -175,7 +188,12 @@ export function plan(
         startMin: at,
         endMin: at + step.minutes,
         crowded: false,
-        ...fixedStep,
+        ...(fixedStep && {
+          startMin: fixedStep.startMin,
+          endMin: fixedStep.endMin,
+          ovenId: fixedStep.ovenId,
+          cookId: fixedStep.cookId,
+        }),
       };
       if (step.place === "oven" && !slot.ovenId) {
         slot.ovenId =
@@ -193,6 +211,12 @@ export function plan(
       placed.push(slot);
       at = slot.endMin;
     }
+    if (remaining) {
+      const earliestStart = Math.max(now ?? -Infinity, at);
+      earliest.set(dish, earliestStart);
+      serveShiftMin = Math.max(serveShiftMin, earliestStart + length(remaining));
+      continue;
+    }
     ends.set(dish, at);
     serveShiftMin = Math.max(serveShiftMin, at);
   }
@@ -204,14 +228,15 @@ export function plan(
       }
       continue;
     }
+    const remaining = pending.get(dish)!;
     let fallback: { slots: Slot[]; issues: Clash[] } | undefined;
     for (let delay = 0; delay <= dish.holdMin; delay++) {
-      let at = serveShiftMin - delay - length(dish);
-      if (now !== undefined && at < now) {
+      let at = serveShiftMin - delay - length(remaining);
+      if (at < earliest.get(dish)!) {
         break;
       }
       const issues: Clash[] = [];
-      const slots = dish.steps.map((step) => {
+      const slots = remaining.steps.map((step) => {
         const slot: Slot = {
           dish,
           step,

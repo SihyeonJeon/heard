@@ -111,16 +111,19 @@ export function Cook({
   const mine = (ticket: Ticket) => (ticket.takenBy ?? ticket.suggestedCookId) === session.cookId;
   const todo = tickets.filter((ticket) => !ticket.doneAt);
   const chosen = todo.find((ticket) => ticket._id === selected);
-  const clash = clashes.find((clash) => clash._id === selected);
+  const sampleServed = dinner.isSample && dinner.status === "served";
+  const clash = sampleServed ? undefined : clashes.find((clash) => clash._id === selected);
   const previousBig = useRef<string | undefined>(undefined);
-  const done = tickets
-    .filter(
-      (ticket) =>
-        ticket.doneAt &&
-        Date.now() - ticket.doneAt < 4000 &&
-        (dinner.isSample ? previousBig.current === ticket._id : mine(ticket)),
-    )
-    .sort((left, right) => right.doneAt! - left.doneAt!)[0];
+  const done = sampleServed
+    ? undefined
+    : tickets
+        .filter(
+          (ticket) =>
+            ticket.doneAt &&
+            Date.now() - ticket.doneAt < 4000 &&
+            (dinner.isSample ? previousBig.current === ticket._id : mine(ticket)),
+        )
+        .sort((left, right) => right.doneAt! - left.doneAt!)[0];
   const featuredTicket = chosen ?? done ?? todo.find(mine) ?? todo[0];
   useEffect(() => {
     previousBig.current = clash ? undefined : featuredTicket?._id;

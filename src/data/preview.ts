@@ -26,6 +26,7 @@ export function preview(data: {
       );
       return {
         stepId: step._id,
+        ended: step.actualEnd !== undefined,
         startMin: Math.round(minute(dinner, step.actualStart) - base),
         endMin: Math.round(minute(dinner, step.actualEnd ?? step.plannedEnd) - base),
         ovenId: step.ovenId,

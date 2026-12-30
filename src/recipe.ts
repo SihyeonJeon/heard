@@ -134,8 +134,11 @@ export function parseRecipe(text: string) {
   });
 }
 export function hold(steps: { place: Step["place"]; isRest: boolean }[]) {
-  const last = steps.findLast((step) => !step.isRest);
-  return last ? { oven: 10, hob: 20, counter: 60 }[last.place] : undefined;
+  if (!steps.length) {
+    return undefined;
+  }
+  const last = steps.findLast((step) => step.place !== "counter");
+  return last ? (last.place === "oven" ? 10 : 20) : 60;
 }
 type ObjectData = Record<string, unknown>;
 function findRecipe(data: unknown): ObjectData | undefined {

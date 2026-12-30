@@ -71,3 +71,9 @@ it("L5 preserves a lone untimed run and L6 finds a rest before serving", () => {
   expect(steps.at(-1)?.isRest).toBe(true);
   expect(hold(steps)).toBe(10);
 });
+
+it("Q1 takes the hold from the last oven or hob step despite finishing work on the counter", () => {
+  expect(hold(parseRecipe("Roast for 45 minutes. Slice for 5 minutes. Rest for 10 minutes."))).toBe(10);
+  expect(hold(parseRecipe("Bake for 20 minutes. Boil for 4 minutes. Stir for 1 minute."))).toBe(20);
+  expect(hold(parseRecipe("Stir for 1 minute. Chill for 10 minutes."))).toBe(60);
+});
