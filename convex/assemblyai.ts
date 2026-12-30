@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { access } from "./kitchens";
 import { action } from "./_generated/server";
 import { components, internal } from "./_generated/api";
