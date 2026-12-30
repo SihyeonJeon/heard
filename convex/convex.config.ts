@@ -1,0 +1,11 @@
+import { defineApp } from "convex/server";
+import site from "@convex-dev/static-hosting/convex.config";
+import rate from "@convex-dev/rate-limiter/convex.config";
+import presence from "@convex-dev/presence/convex.config";
+import aggregate from "@convex-dev/aggregate/convex.config";
+const app = defineApp({ httpPrefix: "/api" });
+app.use(site, { httpPrefix: "/" });
+app.use(rate);
+app.use(presence);
+app.use(aggregate);
+export default app;
