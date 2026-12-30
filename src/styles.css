@@ -108,7 +108,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .t-acts.two { grid-template-columns: 1fr 1fr; }
 .t-acts.four { grid-template-columns: repeat(4, 1fr); }
 .t-acts.four .btn { padding: 9px 4px; }
-.t-held { padding: 0 14px 12px; font-size: 15px; line-height: 21px; color: var(--ink-2); scroll-margin-bottom: 76px; }
+.t-held { padding: 0 14px 12px; font-size: 15px; line-height: 21px; color: var(--ink-2); }
 
 /* Rail */
 .rail-name { font-size: 14px; line-height: 20px; font-weight: 700; padding: 0 2px; }
@@ -130,7 +130,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pass { margin-top: auto; display: grid; gap: 6px; }
 .pass-hint { font-size: 14px; line-height: 19.6px; color: var(--ink-2); text-align: center; }
 .btn.listening { background: var(--late); border-color: var(--late); color: var(--paper); }
-.heard { background: var(--ink); color: var(--paper); border-radius: 6px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.heard-slot { position: sticky; top: 0; height: 0; margin-bottom: -10px; z-index: 5; }
+.heard { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); background: var(--ink); color: var(--paper); border-radius: 6px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
 .heard-words { font-size: 15px; line-height: 21px; color: var(--on-window-2); grid-column: 1; }
 .heard-did { font-size: 17px; line-height: 23px; font-weight: 700; grid-column: 1; }
 .heard .btn { grid-column: 2; grid-row: 1 / span 2; background: transparent; color: var(--paper); border-color: var(--paper); }
@@ -211,6 +212,7 @@ textarea.input { height: 140px; padding: 10px 12px; line-height: 24px; resize: v
   .phone-label { font-size: 13px; line-height: 16.9px; padding-left: 8px; }
   .phone-frame { border-width: 5px; border-radius: 22px; height: auto; }
   .phone.pretend .cook { padding: 8px; gap: 6px; }
+  .phone.pretend .heard-slot { margin-bottom: -6px; }
   .phone.pretend .kitchen, .phone.pretend .rail, .phone.pretend .rail-name, .phone.pretend .pass,
   .phone.pretend .t-body, .phone.pretend .t-acts, .phone.pretend .t-held, .phone.pretend .clock-left { display: none; }
   .phone.pretend .clock-serve { font-size: 15px; line-height: 20px; }
