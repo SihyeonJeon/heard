@@ -34,6 +34,7 @@ export async function listen(
     await audio.resume();
     await audio.audioWorklet.addModule(new URL("./pcm.js", import.meta.url));
     const token = await mint();
+    if (!token) throw Error("Token refused");
     if (stopped) return stop;
     ws = stream(token, names, hear);
     await ws.ready;

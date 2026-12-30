@@ -1,11 +1,7 @@
+import { board, rebuild } from "./plan";
+import { addDish } from "../src/data/records";
 import { v } from "convex/values";
-import {
-  action,
-  internalMutation,
-  mutation,
-  query,
-  type MutationCtx,
-} from "./_generated/server";
+import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { limits } from "./assemblyai";
 import { access, dinner } from "./kitchens";
@@ -37,9 +33,7 @@ export const read = action({
   ): Promise<{ title: string; text: string; failure?: string }> => {
     if (!!code !== !!dinnerId) throw Error("Dinner unavailable");
     const kitchenId =
-      code && dinnerId
-        ? await ctx.runQuery(internal.kitchens.check, { code, dinnerId })
-        : undefined;
+      code && dinnerId ? await ctx.runQuery(internal.kitchens.check, { code, dinnerId }) : undefined;
     let title = "",
       text = "",
       failure: string | undefined;
@@ -67,8 +61,7 @@ export const read = action({
           {
             type: "json",
             schema,
-            prompt:
-              "Copy the dish name and the instruction sentences in order, word for word.",
+            prompt: "Copy the dish name and the instruction sentences in order, word for word.",
           },
         ]);
         title = json.dish;
@@ -77,10 +70,7 @@ export const read = action({
       range(parseRecipe(text).length, 1, 30);
       if (!title) throw Error();
     } catch (e) {
-      failure =
-        e instanceof Error && /^\d{3}$/.test(e.message)
-          ? e.message
-          : "Unreadable";
+      failure = e instanceof Error && /^\d{3}$/.test(e.message) ? e.message : "Unreadable";
       if (dinnerId)
         await ctx.scheduler.runAfter(0, internal.sentry.report, {
           message: "Recipe read failed",
@@ -89,6 +79,7 @@ export const read = action({
     }
     if (kitchenId)
       await ctx.scheduler.runAfter(0, internal.firecrawl.store, {
+        dinnerId,
         kitchenId,
         url,
         title,
@@ -117,7 +108,7 @@ export async function save(
           tempC: s.ovenTempC,
           handsOn: s.handsOn,
           place: s.place,
-          isRest: s.text === "rest",
+          isRest: s.id === "rest",
           assumed: false,
           tempAssumed: false,
         }));
@@ -132,26 +123,38 @@ export async function save(
   });
   if (!failure) {
     range(steps.length, 1, 30);
-    for (const [order, s] of steps.entries())
-      await ctx.db.insert("recipeSteps", { recipeId, order, ...s });
+    for (const [order, s] of steps.entries()) await ctx.db.insert("recipeSteps", { recipeId, order, ...s });
   }
   return recipeId;
 }
 export const store = internalMutation({
   args: {
+    dinnerId: v.optional(v.id("dinners")),
     kitchenId: v.id("kitchens"),
     title: v.string(),
     text: v.string(),
     url: v.string(),
     failure: v.optional(v.string()),
   },
-  handler: (ctx, a) =>
-    save(ctx, a.kitchenId, a.title, a.text, a.url, a.failure),
+  handler: async (ctx, a) => {
+    const id = await save(ctx, a.kitchenId, a.title, a.text, a.url, a.failure);
+    if (a.dinnerId && !a.failure) {
+      const d = await ctx.db.get(a.dinnerId);
+      if (
+        d?.status === "planning" &&
+        d.kitchenId === a.kitchenId &&
+        (await board(ctx, d)).dishes.length < 12
+      ) {
+        await addDish(ctx, d, id);
+        await rebuild(ctx, d);
+      }
+    }
+    return id;
+  },
 });
 export const fromText = mutation({
   args: { ...access, title: v.string(), text: v.string() },
-  handler: async (ctx, a) =>
-    save(ctx, (await dinner(ctx, a)).kitchenId, a.title, a.text),
+  handler: async (ctx, a) => save(ctx, (await dinner(ctx, a)).kitchenId, a.title, a.text),
 });
 export const samples = query({
   args: access,

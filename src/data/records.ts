@@ -10,11 +10,7 @@ import { save } from "../../convex/firecrawl";
 import { minute } from "./preview";
 export const presence = new Presence(components.presence);
 type Measure = Doc<"measures">;
-const group = (m: Pick<Measure, "kitchenId" | "dishName" | "place">) => [
-  m.kitchenId,
-  m.dishName,
-  m.place,
-];
+const group = (m: Pick<Measure, "kitchenId" | "dishName" | "place">) => [m.kitchenId, m.dishName, m.place];
 export const stats = new TableAggregate<{
   Namespace: string[];
   Key: number;
@@ -25,10 +21,7 @@ export const stats = new TableAggregate<{
   sortKey: (m) => m.at,
   sumValue: (m) => m.measuredMinutes,
 });
-export async function measure(
-  ctx: MutationCtx,
-  row: Omit<Measure, "_id" | "_creationTime">,
-) {
+export async function measure(ctx: MutationCtx, row: Omit<Measure, "_id" | "_creationTime">) {
   const id = await ctx.db.insert("measures", row);
   await stats.insert(ctx, (await ctx.db.get(id))!);
 }
@@ -42,21 +35,14 @@ export async function history(
   return Promise.all(
     dishes.flatMap((dish) =>
       [
-        ...new Set(
-          steps
-            .filter((s) => s.dishId === dish._id && s.place !== "counter")
-            .map((s) => s.place),
-        ),
+        ...new Set(steps.filter((s) => s.dishId === dish._id && s.place !== "counter").map((s) => s.place)),
       ].map(async (place) => {
         const dishName = dish.name.toLowerCase().trim(),
           namespace = group({ kitchenId, dishName, place });
         const last = await ctx.db
           .query("measures")
           .withIndex("by_kitchen_dish", (q) =>
-            q
-              .eq("kitchenId", kitchenId)
-              .eq("dishName", dishName)
-              .eq("place", place),
+            q.eq("kitchenId", kitchenId).eq("dishName", dishName).eq("place", place),
           )
           .order("desc")
           .first();
@@ -79,11 +65,7 @@ export async function record(
   dishes: Doc<"dishes">[],
 ) {
   for (const s of steps)
-    if (
-      s.actualStart !== undefined &&
-      s.actualEnd !== undefined &&
-      s.place !== "counter"
-    ) {
+    if (s.actualStart !== undefined && s.actualEnd !== undefined && s.place !== "counter") {
       await measure(ctx, {
         kitchenId: d.kitchenId,
         dinnerId: d._id,
@@ -94,9 +76,7 @@ export async function record(
         place: s.place,
         tempC: s.tempC,
         recipeMinutes: s.recipeMinutes,
-        measuredMinutes: Math.round(
-          minute(d, s.actualEnd) - minute(d, s.actualStart),
-        ),
+        measuredMinutes: Math.round(minute(d, s.actualEnd) - minute(d, s.actualStart)),
         at: Date.now(),
       });
     }
@@ -129,8 +109,7 @@ export async function addDish(
     );
   if (!recipeId) throw Error("Recipe unavailable");
   const r = await db.get(recipeId);
-  if (!r || r.status !== "ready" || r.kitchenId !== d.kitchenId)
-    throw Error("Recipe unavailable");
+  if (!r || r.status !== "ready" || r.kitchenId !== d.kitchenId) throw Error("Recipe unavailable");
   const steps = await db
     .query("recipeSteps")
     .withIndex("by_recipe_order", (q) => q.eq("recipeId", recipeId!))
@@ -144,7 +123,7 @@ export async function addDish(
     cookId,
     name: r.title,
     holdMin,
-    holdMinEdited: false,
+    holdMinEdited: sample === 2,
   });
   for (const { _id, _creationTime, recipeId: _, ...s } of steps)
     await db.insert("dishSteps", {
@@ -158,12 +137,7 @@ export async function addDish(
     });
   return dishId;
 }
-export async function cook(
-  ctx: MutationCtx,
-  dinnerId: Id<"dinners">,
-  name: string,
-  isPretend = false,
-) {
+export async function cook(ctx: MutationCtx, dinnerId: Id<"dinners">, name: string, isPretend = false) {
   if (!name.trim()) throw Error("Name required");
   return ctx.db.insert("cooks", {
     dinnerId,

@@ -3,3 +3,7 @@ node_modules/
 .convex/
 dist/
 *.local
+
+AGENTS.md
+CLAUDE.md
+convex/tsconfig.json

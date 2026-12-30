@@ -2,15 +2,11 @@ import { it, expect } from "vitest";
 import { plan, type Dish } from "../convex/engine";
 import { sunday, kitchen } from "../src/sunday";
 const cooks = ["A", "B"].map((id) => ({ id, name: id }));
-const shared = [
-  { dishId: "yorkshire", withDishId: "potatoes", sharedOverride: true },
-];
+const shared = [{ dishId: "yorkshire", withDishId: "potatoes", sharedOverride: true }];
 const first = plan(kitchen, sunday, cooks);
 const b = plan(kitchen, sunday, cooks, { shared });
 it("F1", () => {
-  expect(
-    first.steps.map((s) => [s.stepId, s.startMin, s.endMin, s.cookId]),
-  ).toEqual([
+  expect(first.steps.map((s) => [s.stepId, s.startMin, s.endMin, s.cookId])).toEqual([
     ["prep", -125, -110, "A"],
     ["chicken-roast", -110, -30, undefined],
     ["rest", -30, 0, undefined],
@@ -34,15 +30,9 @@ it("F1", () => {
   ]);
   expect(
     first.tickets.map((t) =>
-      [
-        t.fireMin,
-        t.kind,
-        t.stepId,
-        t.suggestedCookId,
-        t.ovenId,
-        t.tempC,
-        t.ovenToC,
-      ].filter((x) => x !== undefined),
+      [t.fireMin, t.kind, t.stepId, t.suggestedCookId, t.ovenId, t.tempC, t.ovenToC].filter(
+        (x) => x !== undefined,
+      ),
     ),
   ).toEqual([
     [-125, "preheat", "chicken-roast", "A", "1", 190],
@@ -67,11 +57,7 @@ it("F1", () => {
 });
 it("F1b", () => expect(b).toEqual({ ...first, clashes: [] }));
 it("F1c", () => {
-  const p = plan(
-    { ...kitchen, ovens: [...kitchen.ovens, { id: "2", shelves: 2 }] },
-    sunday,
-    cooks,
-  );
+  const p = plan({ ...kitchen, ovens: [...kitchen.ovens, { id: "2", shelves: 2 }] }, sunday, cooks);
   expect(p.steps.find((s) => s.stepId === "bake")?.ovenId).toBe("2");
   expect(p.tickets).toHaveLength(14);
   expect(p.tickets).toContainEqual(
@@ -91,9 +77,7 @@ it("F1c", () => {
 it("F2", () => {
   const fixed = b.steps
     .filter((s) => s.startMin < -40)
-    .map((s) =>
-      s.stepId === "potatoes-roast" ? { ...s, endMin: s.endMin + 20 } : s,
-    );
+    .map((s) => (s.stepId === "potatoes-roast" ? { ...s, endMin: s.endMin + 20 } : s));
   const p = plan(kitchen, sunday, cooks, { fixed, now: -40, shared });
   expect(p.serveShiftMin).toBe(20);
   expect(p.waits).toEqual([{ dishId: "chicken", minutes: 20 }]);
@@ -130,19 +114,23 @@ function batch(n: number, handsOn: boolean): Dish[] {
   });
 }
 it("F3", () => {
-  const p = plan(
-    { ...kitchen, ovens: [{ id: "1", shelves: 1 }] },
-    batch(6, false),
-    cooks,
-  );
+  const p = plan({ ...kitchen, ovens: [{ id: "1", shelves: 1 }] }, batch(6, false), cooks);
   expect(p.clashes.map((x) => x.kind)).toEqual(Array(5).fill("shelves"));
-  expect(p.steps.map((x) => [x.startMin, x.endMin])).toEqual(
-    Array(6).fill([-30, 0]),
-  );
+  expect(p.steps.map((x) => [x.startMin, x.endMin])).toEqual(Array(6).fill([-30, 0]));
 });
 it("F4", () =>
-  expect(
-    plan(kitchen, batch(3, true), cooks).steps.map((s) => s.crowded),
-  ).toEqual([false, false, true]));
-it("F5", () =>
-  expect(plan(kitchen, [...sunday].reverse(), cooks)).toEqual(first));
+  expect(plan(kitchen, batch(3, true), cooks).steps.map((s) => s.crowded)).toEqual([false, false, true]));
+it("F5", () => expect(plan(kitchen, [...sunday].reverse(), cooks)).toEqual(first));
+import { slots } from "../src/display";
+it("F1 shelf slots", () => {
+  const result = slots(
+    first.steps
+      .filter((s) => s.ovenId)
+      .map((s, order) => ({ id: s.stepId, start: s.startMin, end: s.endMin, order })),
+  );
+  expect([...result]).toEqual([
+    ["chicken-roast", 0],
+    ["potatoes-roast", 1],
+    ["bake", 0],
+  ]);
+});

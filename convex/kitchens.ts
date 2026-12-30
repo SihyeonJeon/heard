@@ -1,5 +1,7 @@
 import {
   internalQuery,
+  action,
+  internalMutation,
   mutation,
   query,
   type QueryCtx,
@@ -17,13 +19,9 @@ export async function kitchen(ctx: QueryCtx, code: string) {
   if (!k) throw Error("Kitchen unavailable");
   return k;
 }
-export async function dinner(
-  ctx: QueryCtx,
-  a: { code: string; dinnerId: Id<"dinners"> },
-) {
+export async function dinner(ctx: QueryCtx, a: { code: string; dinnerId: Id<"dinners"> }) {
   const d = await ctx.db.get(a.dinnerId);
-  if (!d || (await kitchen(ctx, a.code))._id !== d.kitchenId)
-    throw Error("Dinner unavailable");
+  if (!d || (await kitchen(ctx, a.code))._id !== d.kitchenId) throw Error("Dinner unavailable");
   return d;
 }
 export const check = internalQuery({
@@ -33,11 +31,16 @@ export const check = internalQuery({
 export const byCode = query({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const k = await kitchen(ctx, code);
+    const k = await ctx.db
+      .query("kitchens")
+      .withIndex("by_code", (q) => q.eq("code", code))
+      .unique();
+    if (!k) return null;
     const d = await ctx.db
       .query("dinners")
-      .withIndex("by_kitchen_status", (q) => q.eq("kitchenId", k._id))
-      .take(100);
+      .withIndex("by_kitchen", (q) => q.eq("kitchenId", k._id))
+      .order("desc")
+      .take(1);
     return {
       ...k,
       dinnerId: d.sort((a, b) => b._creationTime - a._creationTime)[0]?._id,
@@ -50,14 +53,9 @@ const fields = {
   preheatMin: v.number(),
   shareWithinC: v.number(),
 };
-function validate(a: {
-  hobRings: number;
-  preheatMin: number;
-  shareWithinC: number;
-}) {
+function validate(a: { hobRings: number; preheatMin: number; shareWithinC: number }) {
   range(a.hobRings, 1, 8);
-  for (const n of [a.preheatMin, a.shareWithinC])
-    range(n, 0, Number.MAX_SAFE_INTEGER);
+  for (const n of [a.preheatMin, a.shareWithinC]) range(n, 0, Number.MAX_SAFE_INTEGER);
 }
 export async function newKitchen(
   ctx: MutationCtx,
@@ -68,13 +66,14 @@ export async function newKitchen(
     shareWithinC: number;
   },
   shelves: number[],
+  code: string,
 ) {
   validate(a);
   range(shelves.length, 1, 4);
   const kitchenId = await ctx.db.insert("kitchens", {
     ...a,
     createdAt: Date.now(),
-    code: crypto.randomUUID(),
+    code,
   });
   for (const [i, n] of shelves.entries())
     await ctx.db.insert("ovens", {
@@ -84,10 +83,23 @@ export async function newKitchen(
     });
   return kitchenId;
 }
-export const create = mutation({
+export function randomCode() {
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => alphabet[n % 32])
+    .join("")
+    .match(/.{4}/g)!
+    .join("-");
+}
+import { internal } from "./_generated/api";
+export const create = action({
   args: { ...fields, shelves: v.array(v.number()) },
-  handler: async (ctx, { shelves, ...a }) =>
-    (await ctx.db.get(await newKitchen(ctx, a, shelves)))!.code,
+  handler: (ctx, a): Promise<string> =>
+    ctx.runMutation(internal.kitchens.insert, { ...a, code: randomCode() }),
+});
+export const insert = internalMutation({
+  args: { code: v.string(), ...fields, shelves: v.array(v.number()) },
+  handler: async (ctx, { shelves, code, ...a }) =>
+    (await ctx.db.get(await newKitchen(ctx, a, shelves, code)))!.code,
 });
 export const update = mutation({
   args: { code: v.string(), ...fields },
@@ -97,10 +109,7 @@ export const update = mutation({
     await ctx.db.patch(kitchenId, a);
   },
 });
-export async function ovens(
-  ctx: { db: Pick<MutationCtx["db"], "query"> },
-  id: Id<"kitchens">,
-) {
+export async function ovens(ctx: { db: Pick<MutationCtx["db"], "query"> }, id: Id<"kitchens">) {
   return ctx.db
     .query("ovens")
     .withIndex("by_kitchen", (q) => q.eq("kitchenId", id))

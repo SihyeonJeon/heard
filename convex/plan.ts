@@ -6,31 +6,30 @@ import { epoch, preview } from "../src/data/preview";
 export async function board(ctx: QueryCtx, d: Doc<"dinners">) {
   const id = d._id,
     db = ctx.db;
-  const [kitchen, appliances, cooks, dishes, steps, clashes, tickets] =
-    await Promise.all([
-      db.get(d.kitchenId),
-      ovens(ctx, d.kitchenId),
-      db
-        .query("cooks")
-        .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
-        .take(8),
-      db
-        .query("dishes")
-        .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
-        .take(12),
-      db
-        .query("dishSteps")
-        .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
-        .take(360),
-      db
-        .query("clashes")
-        .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
-        .take(4096),
-      db
-        .query("tickets")
-        .withIndex("by_dinner_fireAt", (q) => q.eq("dinnerId", id))
-        .take(724),
-    ]);
+  const [kitchen, appliances, cooks, dishes, steps, clashes, tickets] = await Promise.all([
+    db.get(d.kitchenId),
+    ovens(ctx, d.kitchenId),
+    db
+      .query("cooks")
+      .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
+      .take(8),
+    db
+      .query("dishes")
+      .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
+      .take(12),
+    db
+      .query("dishSteps")
+      .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
+      .take(360),
+    db
+      .query("clashes")
+      .withIndex("by_dinner", (q) => q.eq("dinnerId", id))
+      .take(4096),
+    db
+      .query("tickets")
+      .withIndex("by_dinner_fireAt", (q) => q.eq("dinnerId", id))
+      .take(724),
+  ]);
   return {
     dinner: d,
     kitchen: kitchen!,
@@ -49,8 +48,7 @@ export async function rebuild(ctx: MutationCtx, d: Doc<"dinners">) {
   const { tickets, clashes } = data;
   for (const c of clashes) if (!c.sharedOverride) await db.delete(c._id);
   for (const t of tickets)
-    if (!t.doneAt && t.scheduledId && !t.firedAt)
-      await ctx.scheduler.cancel(t.scheduledId);
+    if (!t.doneAt && t.scheduledId && !t.firedAt) await ctx.scheduler.cancel(t.scheduledId);
   if (!data.dishes.length) {
     for (const t of tickets) await db.delete(t._id);
     return 0;
@@ -58,6 +56,12 @@ export async function rebuild(ctx: MutationCtx, d: Doc<"dinners">) {
   const result = preview(data);
   const at = (min: number) => epoch(d, d.serveMin + min);
   const serveMin = d.serveMin + result.serveShiftMin;
+  if (
+    d.isSample &&
+    d.status === "cooking" &&
+    (!d.serveMin || result.serveShiftMin || d.serveAt !== epoch(d, serveMin))
+  )
+    await ctx.scheduler.runAt(epoch(d, serveMin), internal.tickets.finish, { dinnerId });
   await db.patch(dinnerId, { serveMin, serveAt: epoch(d, serveMin) });
   for (const s of result.steps)
     await db.patch(s.stepId as Id<"dishSteps">, {
@@ -78,9 +82,7 @@ export async function rebuild(ctx: MutationCtx, d: Doc<"dinners">) {
     });
   const kept = new Set<string>();
   for (const t of result.tickets) {
-    const old = tickets.find(
-      (x) => x.dishStepId === t.stepId && x.kind === t.kind,
-    );
+    const old = tickets.find((x) => x.dishStepId === t.stepId && x.kind === t.kind);
     if (old?.doneAt) continue;
     const fireAt = at(t.fireMin),
       same = old?.fireAt === fireAt;
@@ -104,16 +106,11 @@ export async function rebuild(ctx: MutationCtx, d: Doc<"dinners">) {
     if (old) await db.replace(ticketId, row);
     kept.add(ticketId);
     if (d.status === "cooking" && !row.firedAt) {
-      const scheduledId = await ctx.scheduler.runAt(
-        fireAt,
-        internal.tickets.fire,
-        { ticketId },
-      );
+      const scheduledId = await ctx.scheduler.runAt(fireAt, internal.tickets.fire, { ticketId });
       await db.patch(ticketId, { scheduledId });
     }
   }
-  for (const t of tickets)
-    if (!t.doneAt && !kept.has(t._id)) await db.delete(t._id);
+  for (const t of tickets) if (!t.doneAt && !kept.has(t._id)) await db.delete(t._id);
   return result.serveShiftMin;
 }
 export const commit = mutation({

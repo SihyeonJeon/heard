@@ -9,6 +9,8 @@
  */
 
 import type * as assemblyai from "../assemblyai.js";
+import type * as calls from "../calls.js";
+import type * as crons from "../crons.js";
 import type * as dinners from "../dinners.js";
 import type * as engine from "../engine.js";
 import type * as firecrawl from "../firecrawl.js";
@@ -26,6 +28,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   assemblyai: typeof assemblyai;
+  calls: typeof calls;
+  crons: typeof crons;
   dinners: typeof dinners;
   engine: typeof engine;
   firecrawl: typeof firecrawl;

@@ -1,17 +1,11 @@
-export function stream(
-  token: string,
-  names: string[],
-  hear: (text: string) => void,
-) {
+export function stream(token: string, names: string[], hear: (text: string) => void) {
   const q = new URLSearchParams({
     sample_rate: "16000",
     encoding: "pcm_s16le",
     speech_model: "assemblyai-stt-3-7-realtime-agent",
     token,
     keyterms_prompt: JSON.stringify(
-      [...new Set(["Heard", ...names])]
-        .map((s) => s.slice(0, 50))
-        .slice(0, 100),
+      [...new Set(["Heard", ...names])].map((s) => s.slice(0, 50)).slice(0, 100),
     ),
   });
   const ws = new WebSocket("wss://streaming.assemblyai.com/v3/ws?" + q);

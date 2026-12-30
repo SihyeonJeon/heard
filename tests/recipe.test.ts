@@ -35,3 +35,8 @@ it("ld sections and quote verification", () => {
   ).toMatchObject({ title: "Pie", text: "Mix\nBake" });
   expect(verified("Don’t   stir.", ["Don't stir.", "Boil."])).toBe("Don't stir.");
 });
+import { sunday } from "../src/sunday";
+it.each(sunday.map((d) => [d.name, d] as const))("Sunday recipe %s", (_, dish) => {
+  const steps = parseRecipe(dish.steps.map((s) => s.text).join("\n"));
+  expect(steps.map((s) => s.minutes)).toEqual(dish.steps.map((s) => s.minutes));
+});

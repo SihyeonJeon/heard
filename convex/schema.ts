@@ -7,11 +7,7 @@ const n = v.number(),
   id = v.id,
   num = opt(n),
   str = opt(s);
-export const place = v.union(
-  v.literal("oven"),
-  v.literal("hob"),
-  v.literal("counter"),
-);
+export const place = v.union(v.literal("oven"), v.literal("hob"), v.literal("counter"));
 const kitchenId = id("kitchens"),
   dinnerId = id("dinners"),
   dishId = id("dishes"),
@@ -43,9 +39,7 @@ export default defineSchema({
     hobRings: n,
     createdAt: n,
   }).index("by_code", ["code"]),
-  ovens: table({ kitchenId, label: s, shelves: n }).index("by_kitchen", [
-    "kitchenId",
-  ]),
+  ovens: table({ kitchenId, label: s, shelves: n }).index("by_kitchen", ["kitchenId"]),
   dinners: table({
     kitchenId,
     title: s,
@@ -56,13 +50,10 @@ export default defineSchema({
     clockRate: n,
     isSample: b,
     serveMin: n,
-    status: v.union(
-      v.literal("planning"),
-      v.literal("cooking"),
-      v.literal("served"),
-    ),
+    status: v.union(v.literal("planning"), v.literal("cooking"), v.literal("served")),
     servedAt: num,
   })
+    .index("by_kitchen", ["kitchenId"])
     .index("by_kitchen_status", ["kitchenId", "status"])
     .index("by_status_serveAt", ["status", "serveAt"])
     .index("by_rate", ["clockRate"]),
@@ -79,19 +70,12 @@ export default defineSchema({
     title: s,
     source: v.union(v.literal("page"), v.literal("text"), v.literal("sample")),
     readAt: n,
-    status: v.union(
-      v.literal("reading"),
-      v.literal("ready"),
-      v.literal("failed"),
-    ),
+    status: v.union(v.literal("reading"), v.literal("ready"), v.literal("failed")),
     failure: str,
   })
     .index("by_kitchen", ["kitchenId"])
     .index("by_url", ["url"]),
-  recipeSteps: table({ recipeId, ...step }).index("by_recipe_order", [
-    "recipeId",
-    "order",
-  ]),
+  recipeSteps: table({ recipeId, ...step }).index("by_recipe_order", ["recipeId", "order"]),
   dishes: table({
     dinnerId,
     recipeId,
@@ -120,12 +104,7 @@ export default defineSchema({
     dinnerId,
     dishStepId,
     dishId,
-    kind: v.union(
-      v.literal("in"),
-      v.literal("out"),
-      v.literal("do"),
-      v.literal("preheat"),
-    ),
+    kind: v.union(v.literal("in"), v.literal("out"), v.literal("do"), v.literal("preheat")),
     fireAt: n,
     fireMin: n,
     firedAt: num,
@@ -145,11 +124,7 @@ export default defineSchema({
     dinnerId,
     dishId,
     withDishId: dishId,
-    kind: v.union(
-      v.literal("temperature"),
-      v.literal("rings"),
-      v.literal("shelves"),
-    ),
+    kind: v.union(v.literal("temperature"), v.literal("rings"), v.literal("shelves")),
     fromAt: n,
     toAt: n,
     wantC: num,

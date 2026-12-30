@@ -16,16 +16,7 @@ export function preview(data: {
   clashes: Doc<"clashes">[];
   tickets: Doc<"tickets">[];
 }) {
-  const {
-    dinner: d,
-    kitchen,
-    ovens,
-    cooks,
-    dishes,
-    steps,
-    clashes,
-    tickets,
-  } = data;
+  const { dinner: d, kitchen, ovens, cooks, dishes, steps, clashes, tickets } = data;
   const base = d.serveMin;
   const fixed = steps
     .filter((s) => s.actualStart !== undefined)

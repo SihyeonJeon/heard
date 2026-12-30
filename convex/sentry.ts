@@ -1,9 +1,5 @@
-import { internalAction, query } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
-export const dsn = query({
-  args: {},
-  handler: () => process.env.SENTRY_DSN ?? null,
-});
 export const report = internalAction({
   args: {
     message: v.string(),
@@ -15,13 +11,8 @@ export const report = internalAction({
     if (!dsn) return;
     const url = new URL(dsn),
       project = url.pathname.split("/").pop();
-    const endpoint =
-      url.origin +
-      url.pathname.replace(/[^/]+$/, "") +
-      "api/" +
-      project +
-      "/store/";
-    await fetch(endpoint, {
+    const endpoint = url.origin + url.pathname.replace(/[^/]+$/, "") + "api/" + project + "/store/";
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -30,11 +21,14 @@ export const report = internalAction({
       body: JSON.stringify({
         event_id: crypto.randomUUID().replaceAll("-", ""),
         timestamp: Date.now() / 1000,
-        platform: "javascript",
+        platform: "node",
+        user: { ip_address: null },
         level: "error",
         message: a.message,
         tags: { dinner: a.code, late_ms: a.lateMs?.toString() },
       }),
     });
+    if (!response.ok) throw Error(String(response.status));
+    return (await response.json()).id as string;
   },
 });

@@ -1,15 +1,8 @@
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { access, dinner, kitchen, newKitchen } from "./kitchens";
+import { access, dinner, kitchen, newKitchen, randomCode } from "./kitchens";
 import { board, rebuild } from "./plan";
-import {
-  addDish,
-  cook,
-  history,
-  measure,
-  presence,
-  record,
-} from "../src/data/records";
+import { addDish, cook, history, measure, presence, record } from "../src/data/records";
 import { place } from "./schema";
 import { hold } from "../src/recipe";
 import { kitchen as defaults } from "../src/sunday";
@@ -50,15 +43,17 @@ export const create = mutation({
     };
   },
 });
-export const sample = mutation({
+import { internal } from "./_generated/api";
+export const sample = action({
   args: {},
-  handler: async (ctx) => {
+  handler: (ctx): Promise<Access & { cookId: Id<"cooks"> }> =>
+    ctx.runMutation(internal.dinners.seed, { code: randomCode() }),
+});
+export const seed = internalMutation({
+  args: { code: s },
+  handler: async (ctx, { code }) => {
     const { ovens, ...settings } = defaults;
-    const kitchenId = await newKitchen(
-      ctx,
-      { ...settings, name: "Heard" },
-      [2],
-    );
+    const kitchenId = await newKitchen(ctx, { ...settings, name: "Heard" }, [2], code);
     const clockAnchorReal = Date.now(),
       serveAt = clockAnchorReal + 200000;
     const dinnerId = await ctx.db.insert("dinners", {
@@ -78,8 +73,7 @@ export const sample = mutation({
       priya = await cook(ctx, dinnerId, "Priya", true),
       you = await cook(ctx, dinnerId, "You");
     const ids = [];
-    for (let i = 0; i < 5; i++)
-      ids.push(await addDish(ctx, d, undefined, i, [sam, you, priya][i]));
+    for (let i = 0; i < 5; i++) ids.push(await addDish(ctx, d, undefined, i, [sam, you, priya][i]));
     await ctx.db.insert("clashes", {
       dinnerId,
       dishId: ids[2],
@@ -115,10 +109,7 @@ export const sample = mutation({
           firedAt: t.fireAt,
           takenBy: t.suggestedCookId === you ? priya : sam,
           takenAt: t.fireAt,
-          doneAt:
-            t.kind === "do"
-              ? steps.find((x) => x._id === t.dishStepId)!.plannedEnd
-              : t.fireAt,
+          doneAt: t.kind === "do" ? steps.find((x) => x._id === t.dishStepId)!.plannedEnd : t.fireAt,
         });
     await ctx.db.patch(dinnerId, { status: "cooking" });
     await rebuild(ctx, { ...d, status: "cooking" });
@@ -169,9 +160,7 @@ export const served = mutation({
     const d = await dinner(ctx, a);
     if (d.status !== "cooking") throw Error("Dinner unavailable");
     const { steps, dishes, tickets } = await board(ctx, d);
-    for (const t of tickets)
-      if (t.scheduledId && !t.firedAt)
-        await ctx.scheduler.cancel(t.scheduledId);
+    for (const t of tickets) if (t.scheduledId && !t.firedAt) await ctx.scheduler.cancel(t.scheduledId);
     await record(ctx, d, steps, dishes);
     await ctx.db.patch(d._id, { status: "served", servedAt: Date.now() });
   },
@@ -190,8 +179,7 @@ export const seen = mutation({
   args: { ...access, cookId, session: s },
   handler: async (ctx, a) => {
     const d = await dinner(ctx, a);
-    if ((await ctx.db.get(a.cookId))?.dinnerId !== d._id)
-      throw Error("Cook unavailable");
+    if ((await ctx.db.get(a.cookId))?.dinnerId !== d._id) throw Error("Cook unavailable");
     await ctx.db.patch(a.cookId, { lastSeenAt: Date.now() });
     await presence.heartbeat(ctx, d._id, a.cookId, a.session, 15000);
   },
@@ -205,17 +193,10 @@ export const add = mutation({
     return id;
   },
 });
-async function owned(
-  ctx: MutationCtx,
-  a: Access & { dishId: Id<"dishes">; cookId?: Id<"cooks"> },
-) {
+async function owned(ctx: MutationCtx, a: Access & { dishId: Id<"dishes">; cookId?: Id<"cooks"> }) {
   const d = await planning(ctx, a),
     dish = await ctx.db.get(a.dishId);
-  if (
-    !dish ||
-    dish.dinnerId !== d._id ||
-    (a.cookId && (await ctx.db.get(a.cookId))?.dinnerId !== d._id)
-  )
+  if (!dish || dish.dinnerId !== d._id || (a.cookId && (await ctx.db.get(a.cookId))?.dinnerId !== d._id))
     throw Error("Dish unavailable");
   return { d, dish };
 }
@@ -234,8 +215,7 @@ export const editStep = mutation({
   },
   handler: async (ctx, a) => {
     const { d, dish } = await owned(ctx, a);
-    if ((await ctx.db.get(a.stepId))?.dishId !== a.dishId)
-      throw Error("Step unavailable");
+    if ((await ctx.db.get(a.stepId))?.dishId !== a.dishId) throw Error("Step unavailable");
     const { sentence, minutes, tempC, place, handsOn, isRest } = a;
     await ctx.db.patch(a.stepId, {
       sentence,
@@ -282,10 +262,7 @@ export const remove = mutation({
     const { d, dish } = await owned(ctx, a);
     const { steps, clashes } = await board(ctx, d);
     for (const x of [...steps, ...clashes])
-      if (
-        x.dishId === dish._id ||
-        ("withDishId" in x && x.withDishId === dish._id)
-      )
+      if (x.dishId === dish._id || ("withDishId" in x && x.withDishId === dish._id))
         await ctx.db.delete(x._id);
     await ctx.db.delete(dish._id);
     await rebuild(ctx, d);
@@ -296,14 +273,45 @@ export const shareAnyway = mutation({
   handler: async (ctx, a) => {
     const d = await dinner(ctx, a),
       c = await ctx.db.get(a.clashId);
-    if (
-      !c ||
-      c.dinnerId !== d._id ||
-      c.kind !== "temperature" ||
-      d.status === "served"
-    )
+    if (!c || c.dinnerId !== d._id || c.kind !== "temperature" || d.status === "served")
       throw Error("Clash unavailable");
     await ctx.db.patch(c._id, { sharedOverride: true });
     await rebuild(ctx, d);
+  },
+});
+export const schedule = mutation({
+  args: { ...access, serveAt: n },
+  handler: async (ctx, a) => {
+    const d = await planning(ctx, a);
+    const times = { plannedServeAt: a.serveAt, serveAt: a.serveAt, clockAnchorReal: a.serveAt };
+    await ctx.db.patch(d._id, times);
+    await rebuild(ctx, { ...d, ...times });
+  },
+});
+export const roast = mutation({
+  args: access,
+  handler: async (ctx, a) => {
+    const d = await planning(ctx, a);
+    for (let i = 0; i < 5; i++) await addDish(ctx, d, undefined, i);
+    await rebuild(ctx, d);
+  },
+});
+
+// CLI-only accelerated fixture. A normal dinner retains its selected serving time.
+export const testClock = internalMutation({
+  args: { dinnerId: v.id("dinners") },
+  handler: async (ctx, { dinnerId }) => {
+    const d = await ctx.db.get(dinnerId);
+    if (
+      !d ||
+      d.isSample ||
+      d.status !== "planning" ||
+      !process.env.CONVEX_CLOUD_URL?.startsWith("http://127.0.0.1:")
+    )
+      throw Error("Local planning only");
+    const clockAnchorReal = Date.now() + 130000;
+    const clock = { clockRate: 60, clockAnchorReal, serveAt: clockAnchorReal };
+    await ctx.db.patch(dinnerId, clock);
+    await rebuild(ctx, { ...d, ...clock });
   },
 });
