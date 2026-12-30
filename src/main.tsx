@@ -87,9 +87,11 @@ function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
               : "Tell the kitchen the potatoes need 20 more."}
       </p>
       {served ? (
-        <button className="linkish" type="button" onClick={() => location.reload()}>
-          Run the sample again
-        </button>
+        <p className="fine">
+          <button className="linkish" type="button" onClick={() => location.reload()}>
+            Run the sample again
+          </button>
+        </p>
       ) : (
         <p className="fine">A sample Sunday roast on a fast clock. No sign-up.</p>
       )}

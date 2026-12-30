@@ -55,7 +55,7 @@ export const seed = internalMutation({
     const { ovens, ...settings } = defaults;
     const kitchenId = await newKitchen(ctx, { ...settings, name: "Heard" }, [2], code);
     const clockAnchorReal = Date.now(),
-      serveAt = clockAnchorReal + 200000;
+      serveAt = clockAnchorReal + 165000;
     const dinnerId = await ctx.db.insert("dinners", {
       title: "Sunday dinner",
       kitchenId,
@@ -64,7 +64,7 @@ export const seed = internalMutation({
       clockRate: 12,
       isSample: true,
       clockAnchorReal,
-      clockAnchorMin: -40,
+      clockAnchorMin: -33,
       serveMin: 0,
       status: "planning",
     });
@@ -73,7 +73,7 @@ export const seed = internalMutation({
       priya = await cook(ctx, dinnerId, "Priya", true),
       you = await cook(ctx, dinnerId, "You");
     const ids = [];
-    for (let i = 0; i < 5; i++) ids.push(await addDish(ctx, d, undefined, i, [sam, you, priya][i]));
+    for (let i = 0; i < 5; i++) ids.push(await addDish(ctx, d, undefined, i, [sam, priya, you][i]));
     await ctx.db.insert("clashes", {
       dinnerId,
       dishId: ids[2],
@@ -104,10 +104,10 @@ export const seed = internalMutation({
           actualEnd: x.plannedEnd <= clockAnchorReal ? x.plannedEnd : undefined,
         });
     for (const t of tickets)
-      if (t.fireMin < -40)
+      if (t.fireMin < -33)
         await ctx.db.patch(t._id, {
           firedAt: t.fireAt,
-          takenBy: t.suggestedCookId === you ? priya : sam,
+          takenBy: t.suggestedCookId,
           takenAt: t.fireAt,
           doneAt: t.kind === "do" ? steps.find((x) => x._id === t.dishStepId)!.plannedEnd : t.fireAt,
         });

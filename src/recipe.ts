@@ -1,50 +1,120 @@
 import type { Step } from "../convex/engine";
 const duration =
   /(\d+)\s*(?:-|–|to)\s*(\d+)\s*(?:minutes|mins?)\b|(\d+)\s*(?:hours?|hrs?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:minutes|mins?)\b)?|(\d+)\s*(?:minutes|mins?)\b/gi;
-export function parseRecipe(text: string) {
-  const sentences = text
+export function sentences(text: string) {
+  return text
     .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.trim())
+    .map((sentence) => sentence.trim())
     .filter(Boolean);
-  let previous: number | undefined;
-  return sentences.flatMap((sentence, index) => {
-    const times = Array.from(sentence.matchAll(duration));
-    const minutes = times.reduce(
-      (m, t) => m + (t[1] ? Math.max(+t[1], +t[2]) : t[3] ? +t[3] * 60 + Number(t[4] || 0) : +t[5]),
-      0,
-    );
-    const setting = temperature(sentence);
-    const temp = setting?.value;
-    if (temp !== undefined) previous = temp;
-    if (!times.length && /^(pre-?heat|heat)\b.*\boven\b/i.test(sentence)) return [];
-    const isRest =
-      index === sentences.length - 1 && times.length > 0 && /\b(rest|stand|leave to rest)\b/i.test(sentence);
-    const place: Step["place"] = isRest
-      ? "counter"
-      : temp !== undefined || /\b(roast|bake|oven|grill|broil)\b/i.test(sentence)
-        ? "oven"
-        : /(?:^|[^\p{L}])(boil|simmer|fry|sauté|saute|pan|saucepan|hob|stovetop|steam)(?!\p{L})/iu.test(
-              sentence,
-            )
-          ? "hob"
-          : "counter";
-    const handsOn =
-      place !== "oven" && !/\b(simmer|boil|rest|stand|cool|chill|marinate|leave)\b/i.test(sentence);
-    const span = times[0] ?? setting?.m;
-    return [
-      {
-        sentence,
-        place,
-        handsOn,
-        isRest,
-        minutes: times.length ? minutes : handsOn ? 5 : 10,
-        assumed: !times.length,
-        tempC: place === "oven" ? (previous ?? 180) : undefined,
-        tempAssumed: place === "oven" && temp === undefined,
-        spanStart: span?.index,
-        spanEnd: span ? span.index! + span[0].length : undefined,
-      },
-    ];
+}
+function durations(sentence: string) {
+  let depth = 0;
+  const masked = sentence
+    .split("")
+    .map((character) => {
+      if (character === "(") depth++;
+      const visible = depth === 0;
+      if (character === ")") depth = Math.max(0, depth - 1);
+      return visible ? character : " ";
+    })
+    .join("");
+  return Array.from(masked.matchAll(duration));
+}
+function countMinutes(matches: RegExpMatchArray[]) {
+  return matches.reduce((sum, match) => {
+    if (match[1]) return sum + Math.max(Number(match[1]), Number(match[2]));
+    if (match[3]) return sum + Number(match[3]) * 60 + Number(match[4] ?? 0);
+    return sum + Number(match[5]);
+  }, 0);
+}
+function classify(sentence: string) {
+  const matches = durations(sentence);
+  const setting = temperature(sentence);
+  const oven = setting !== undefined || /\b(roast|bake|oven|grill|broil)\b/i.test(sentence);
+  const hob = /(?:^|[^\p{L}])(boil|simmer|fry|sauté|saute|pan|saucepan|hob|stovetop|steam)(?!\p{L})/iu.test(
+    sentence,
+  );
+  const place: Step["place"] = oven ? "oven" : hob ? "hob" : "counter";
+  const unattended =
+    oven || /\b(simmer|boil|rest|stand|cool|chill|marinate|leave|prove|rise|soak)\b/i.test(sentence);
+  return {
+    sentence,
+    place,
+    unattended,
+    minutes: countMinutes(matches),
+    timed: matches.length > 0,
+    tempC: setting?.value,
+  };
+}
+type Instruction = ReturnType<typeof classify>;
+type Reduced = {
+  sentence: string;
+  minutes: number;
+  place: Step["place"];
+  handsOn: boolean;
+  tempC?: number;
+  tempAssumed: boolean;
+  assumed: boolean;
+  isRest: boolean;
+};
+export function parseRecipe(text: string) {
+  const steps: Reduced[] = [];
+  let previousTemperature: number | undefined;
+  const run: Instruction[] = [];
+  function flush(final: boolean) {
+    if (!run.length) return;
+    const timed = run.some((instruction) => instruction.timed);
+    if (final && !timed && steps.length) return;
+    const minutes = timed
+      ? run.reduce((total, instruction) => total + instruction.minutes, 0)
+      : run.length <= 2
+        ? 5
+        : run.length <= 5
+          ? 10
+          : 15;
+    steps.push({
+      sentence: run.map((instruction) => instruction.sentence).join(" "),
+      minutes,
+      place: run.some((instruction) => instruction.place === "hob" && instruction.timed) ? "hob" : "counter",
+      handsOn: true,
+      tempAssumed: false,
+      assumed: !timed,
+      isRest: false,
+    });
+    run.length = 0;
+  }
+  for (const sentence of sentences(text)) {
+    const instruction = classify(sentence);
+    if (instruction.tempC !== undefined) previousTemperature = instruction.tempC;
+    if (!instruction.timed && /^(pre-?heat|heat)\b.*\boven\b/i.test(sentence)) continue;
+    if (!instruction.timed || !instruction.unattended) {
+      run.push(instruction);
+      continue;
+    }
+    flush(false);
+    const oven = instruction.place === "oven";
+    steps.push({
+      sentence,
+      minutes: instruction.minutes,
+      place: instruction.place,
+      handsOn: false,
+      tempC: oven ? (previousTemperature ?? 180) : undefined,
+      tempAssumed: oven && instruction.tempC === undefined,
+      assumed: false,
+      isRest: false,
+    });
+  }
+  flush(true);
+  const last = steps.at(-1);
+  if (last && !last.handsOn && /\b(rest|stand|leave to rest)\b/i.test(last.sentence)) {
+    last.place = "counter";
+    last.isRest = true;
+    last.tempC = undefined;
+    last.tempAssumed = false;
+  }
+  return steps.map((step) => {
+    const [spanStart, spanEnd] = marks(step.sentence)[0] ?? [];
+    return { ...step, spanStart, spanEnd };
   });
 }
 export function hold(steps: { place: Step["place"]; isRest: boolean }[]) {
@@ -111,7 +181,7 @@ function temperature(sentence: string) {
   return setting;
 }
 export function marks(sentence: string) {
-  const matches = Array.from(sentence.matchAll(duration)),
+  const matches = durations(sentence),
     temp = temperature(sentence)?.m;
   if (temp) matches.push(temp);
   return matches.sort((a, b) => a.index - b.index).map((m) => [m.index, m.index + m[0].length]);

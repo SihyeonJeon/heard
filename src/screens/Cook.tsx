@@ -47,7 +47,7 @@ function Job({ k, t, send, pretend }: { k: Live; t: Ticket; send: Send; pretend:
             {t.ovenToC && <p className="t-line">Turn the oven to {t.ovenToC}°C</p>}
             {kind !== "preheat" && (
               <p className="t-quote">
-                <Quote step={s} />
+                <Quote step={s} ticket />
               </p>
             )}
             {measure && kind !== "preheat" && (
