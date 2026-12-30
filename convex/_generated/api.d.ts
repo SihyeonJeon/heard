@@ -8,7 +8,15 @@
  * @module
  */
 
+import type * as assemblyai from "../assemblyai.js";
+import type * as dinners from "../dinners.js";
+import type * as engine from "../engine.js";
+import type * as firecrawl from "../firecrawl.js";
 import type * as http from "../http.js";
+import type * as kitchens from "../kitchens.js";
+import type * as plan from "../plan.js";
+import type * as sentry from "../sentry.js";
+import type * as tickets from "../tickets.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +25,15 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  assemblyai: typeof assemblyai;
+  dinners: typeof dinners;
+  engine: typeof engine;
+  firecrawl: typeof firecrawl;
   http: typeof http;
+  kitchens: typeof kitchens;
+  plan: typeof plan;
+  sentry: typeof sentry;
+  tickets: typeof tickets;
 }>;
 
 /**
