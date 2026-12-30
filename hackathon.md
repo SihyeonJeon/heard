@@ -13,7 +13,7 @@
 - **Auth:** none. A kitchen opens with its random link, and every function checks that the dinner, dish, ticket and cook it is given belong to that kitchen
 - **AI models:** assemblyai-stt-3-7-realtime-agent (speech to text). The timetable, the oven clashes and the reading of spoken calls are plain code with tests
 - **Started:** 2026-12-30T11:20:05Z
-- **Last updated:** 2026-12-30T13:00:00Z
+- **Last updated:** 2026-12-30T13:21:00Z
 
 ## What is new here
 
@@ -87,3 +87,7 @@ Sentry showed one browser error from the live site: a tap that landed in the ins
 ### 2026-12-30 12:46Z · deployed
 
 Deployed to Convex with static hosting on the same deployment. The table under "Measured" was taken on this deployment.
+
+### 2026-12-30 13:10Z · 2d184e7
+
+Found with two browser windows in one kitchen on the live app, both pressing Heard on the same ticket in the same instant: the server gave the job to one cook, and the other phone said "Heard that, did nothing." The phone now names the holder: "Sam has this."
