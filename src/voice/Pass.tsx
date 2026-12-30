@@ -16,6 +16,9 @@ export function useCalls(session: Live, pretend = false) {
     const result = await session.call(request);
     if (result.ok) {
       setNotice(undefined);
+    } else if ("takenBy" in result && result.takenBy) {
+      // Another cook took the job first; say who has it.
+      note(request.heard ?? "", possession(cook(result.takenBy)) + " this.");
     } else if (result.reason === "Choose a ticket") {
       note(request.heard ?? "", "Several jobs are due. Tap yours.");
     } else if (request.action === "more") {
