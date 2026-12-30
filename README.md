@@ -6,6 +6,8 @@ Heard is a shared ticket rail for a home kitchen with more than one cook. Paste 
 
 **Live:** https://amicable-parrot-161.convex.site
 
+**Demo (81 seconds):** https://youtu.be/YbUamMpm2VU
+
 ![Three phones cooking a Sunday roast: the oven, the hob and the ticket that is due](docs/first-screen.png)
 
 ## Try it

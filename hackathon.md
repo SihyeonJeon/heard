@@ -5,6 +5,7 @@
 - **What it does:** Five dishes, one oven, and all of it has to be hot at seven. Anyone who has cooked a roast with family knows how it goes: the potatoes need twenty more minutes, nobody tells whoever is making the gravy, and dinner lands late with half of it cold. Heard is the kitchen's shared ticket rail. Paste your recipe links: it reads each recipe's own times and temperatures, works back from the minute you eat, and puts every cook's next job on their phone. Say "potatoes need twenty more", or tap it, and every phone re-times in one update: the Yorkshire puddings go in later, the gravy starts later, dinner moves to 7:20, and the chicken is told to wait under foil. After dinner the kitchen keeps the minutes it measured and shows them beside the recipe's minutes next time.
 - **Live app:** https://amicable-parrot-161.convex.site
 - **Repo:** https://github.com/SihyeonJeon/heard
+- **Demo video:** https://youtu.be/YbUamMpm2VU (81 seconds, recorded on the live app)
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), same deployment
 - **Convex deployment:** https://amicable-parrot-161.convex.cloud
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @convex-dev/presence, @convex-dev/aggregate
@@ -13,7 +14,7 @@
 - **Auth:** none. A kitchen opens with its random link, and every function checks that the dinner, dish, ticket and cook it is given belong to that kitchen
 - **AI models:** assemblyai-stt-3-7-realtime-agent (speech to text). The timetable, the oven clashes and the reading of spoken calls are plain code with tests
 - **Started:** 2026-12-30T11:20:05Z
-- **Last updated:** 2026-12-30T13:46:00Z
+- **Last updated:** 2026-12-30T14:14:00Z
 
 ## What is new here
 
