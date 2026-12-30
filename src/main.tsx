@@ -48,12 +48,7 @@ function Home({ session, failed = false }: { session?: Live; failed?: boolean })
   const board = session?.data;
   const dinner = board?.dinner;
   const served = dinner?.status === "served";
-  const [changed, mark] = useState(false);
-  useEffect(() => {
-    if (board?.calls.some((call) => call.cookId === session?.cookId)) {
-      mark(true);
-    }
-  }, [board, session?.cookId]);
+  const changed = (dinner?.serveMin ?? 0) > 0;
   return (
     <div className="home">
       <header className="top">

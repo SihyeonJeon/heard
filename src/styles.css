@@ -108,7 +108,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .t-acts.two { grid-template-columns: 1fr 1fr; }
 .t-acts.four { grid-template-columns: repeat(4, 1fr); }
 .t-acts.four .btn { padding: 9px 4px; }
-.t-held { padding: 0 14px 12px; font-size: 15px; line-height: 21px; color: var(--ink-2); }
+.t-held { padding: 0 14px 12px; font-size: 15px; line-height: 21px; color: var(--ink-2); scroll-margin-bottom: 76px; }
 
 /* Rail */
 .rail-name { font-size: 14px; line-height: 20px; font-weight: 700; padding: 0 2px; }

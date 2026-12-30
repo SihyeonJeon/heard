@@ -24,6 +24,13 @@ function Job({
   const measure = last(step);
   const kind = ticket.kind;
   const held = ticket.takenBy === session.cookId;
+  // A job just taken must show its Done button, even under the listening bar of a short phone.
+  const heldLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (held) {
+      heldLine.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }
+  }, [held]);
   const action = kind === "do" ? (held ? "done" : "heard") : kind === "preheat" ? "heard" : kind;
   const two = action === "done" || action === "out";
   const body =
@@ -83,7 +90,11 @@ function Job({
                 )}
               </div>
             ))}
-          {ticket.takenBy && <p className="t-held">{possession(cook(ticket.takenBy))} this.</p>}
+          {ticket.takenBy && (
+            <p className="t-held" ref={heldLine}>
+              {possession(cook(ticket.takenBy))} this.
+            </p>
+          )}
         </>
       )}
     </article>
