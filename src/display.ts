@@ -5,20 +5,20 @@ export type Ticket = Doc<"tickets">;
 export type Step = Doc<"dishSteps">;
 export type Live = Kitchen & { data: Board; cookId: Id<"cooks"> };
 export function slots(steps: { id: string; start: number; end: number; order: number }[]) {
-  const out = new Map<string, number>(),
-    ends: number[] = [];
-  for (const s of [...steps].sort((a, b) => a.start - b.start || a.order - b.order)) {
-    const free = ends.findIndex((end) => end <= s.start),
-      i = free < 0 ? ends.length : free;
-    out.set(s.id, i);
-    ends[i] = s.end;
+  const out = new Map<string, number>();
+  const ends: number[] = [];
+  for (const slot of [...steps].sort((left, right) => left.start - right.start || left.order - right.order)) {
+    const free = ends.findIndex((end) => end <= slot.start);
+    const slotIndex = free < 0 ? ends.length : free;
+    out.set(slot.id, slotIndex);
+    ends[slotIndex] = slot.end;
   }
   return out;
 }
-export const duration = (n: number) =>
-  n >= 60 ? Math.floor(n / 60) + " h " + (n % 60) + " min" : n + " min";
-export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const running = (s: Step) => s.actualStart !== undefined && s.actualEnd === undefined;
+export const duration = (minutes: number) =>
+  minutes >= 60 ? Math.floor(minutes / 60) + " h " + (minutes % 60) + " min" : minutes + " min";
+export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const running = (step: Step) => step.actualStart !== undefined && step.actualEnd === undefined;
 export function glyph(name: string) {
   return /chicken|turkey|duck|goose|bird/i.test(name)
     ? "bird"
@@ -28,59 +28,69 @@ export function glyph(name: string) {
         ? "cups"
         : "tin";
 }
-export function slotName(count: number, i: number) {
+export function slotName(count: number, slotIndex: number) {
   return count === 1
     ? "shelf"
     : count === 2
-      ? ["top", "bottom"][i]
+      ? ["top", "bottom"][slotIndex]
       : count === 3
-        ? ["top", "middle", "bottom"][i]
-        : "shelf " + (i + 1);
+        ? ["top", "middle", "bottom"][slotIndex]
+        : "shelf " + (slotIndex + 1);
 }
-export function display(b: Board, me?: string) {
-  const { dinner: d, dishes, ovens, cooks, steps } = b;
+export function display(board: Board, me?: string) {
+  const { dinner, dishes, ovens, cooks, steps } = board;
   const wall = (at: number) =>
-    d.isSample
-      ? 1140 + Math.floor(minute(d, at))
-      : new Date(d.plannedServeAt + (at === d.plannedServeAt ? 0 : minute(d, at)) * 60000).getHours() * 60 +
-        new Date(d.plannedServeAt + (at === d.plannedServeAt ? 0 : minute(d, at)) * 60000).getMinutes();
+    dinner.isSample
+      ? 1140 + Math.floor(minute(dinner, at))
+      : new Date(
+          dinner.plannedServeAt + (at === dinner.plannedServeAt ? 0 : minute(dinner, at)) * 60000,
+        ).getHours() *
+          60 +
+        new Date(
+          dinner.plannedServeAt + (at === dinner.plannedServeAt ? 0 : minute(dinner, at)) * 60000,
+        ).getMinutes();
   const time = (at: number) => {
     const mins = ((wall(at) % 720) + 720) % 720;
     return (Math.floor(mins / 60) || 12) + ":" + String(mins % 60).padStart(2, "0");
   };
-  const name = (id?: string) => dishes.find((x) => x._id === id)?.name ?? "";
-  const cook = (id?: string) => (id === me ? "You" : (cooks.find((x) => x._id === id)?.name ?? ""));
+  const name = (id?: string) => dishes.find((dish) => dish._id === id)?.name ?? "";
+  const cook = (id?: string) => (id === me ? "You" : (cooks.find((member) => member._id === id)?.name ?? ""));
   const oven = (id?: string) =>
-    ovens.length === 1 ? "Oven" : "Oven " + ovens.find((o) => o._id === id)?.label;
-  const title = (t: Ticket) =>
-    t.kind === "preheat"
-      ? oven(t.ovenId) + " to " + t.tempC + "°C"
-      : name(t.dishId) + (t.kind === "do" ? "" : " " + t.kind);
+    ovens.length === 1 ? "Oven" : "Oven " + ovens.find((ovenRecord) => ovenRecord._id === id)?.label;
+  const title = (ticket: Ticket) =>
+    ticket.kind === "preheat"
+      ? oven(ticket.ovenId) + " to " + ticket.tempC + "°C"
+      : name(ticket.dishId) + (ticket.kind === "do" ? "" : " " + ticket.kind);
   const positions = new Map<string, number>();
-  for (const id of [...ovens.map((o) => o._id), "hob"]) {
-    const group = steps.filter((s) => (s.ovenId ?? s.place) === id);
+  for (const id of [...ovens.map((ovenRecord) => ovenRecord._id), "hob"]) {
+    const group = steps.filter((step) => (step.ovenId ?? step.place) === id);
     for (const [key, value] of slots(
-      group.map((s) => ({
-        id: s._id,
-        start: s.plannedStart,
-        end: s.plannedEnd,
-        order: dishes.findIndex((x) => x._id === s.dishId),
+      group.map((step) => ({
+        id: step._id,
+        start: step.plannedStart,
+        end: step.plannedEnd,
+        order: dishes.findIndex((dish) => dish._id === step.dishId),
       })),
-    ))
+    )) {
       positions.set(key, value);
+    }
   }
-  function shelf(s: Step) {
-    const n = slotName(ovens.find((o) => o._id === s.ovenId)!.shelves, positions.get(s._id)!);
-    return n?.startsWith("shelf") ? n : n + " shelf";
+  function shelf(step: Step) {
+    const shelfName = slotName(
+      ovens.find((ovenRecord) => ovenRecord._id === step.ovenId)!.shelves,
+      positions.get(step._id)!,
+    );
+    return shelfName?.startsWith("shelf") ? shelfName : shelfName + " shelf";
   }
-  const last = (s: Step) => b.history.find((h) => h.dishId === s.dishId && h.place === s.place)?.last;
-  const clashes = b.clashes.filter((c) => !c.sharedOverride);
-  const now = d.isSample && d.status === "served" ? d.serveMin : nowMin(d);
-  const waits = dishes.flatMap((x) => {
-    const list = steps.filter((s) => s.dishId === x._id);
-    const minutes = Math.round(d.serveMin - minute(d, list.at(-1)!.plannedEnd));
-    return list.some((s) => s.actualStart !== undefined) && minutes > x.holdMin
-      ? [{ dishId: x._id, minutes }]
+  const last = (step: Step) =>
+    board.history.find((entry) => entry.dishId === step.dishId && entry.place === step.place)?.last;
+  const clashes = board.clashes.filter((clash) => !clash.sharedOverride);
+  const now = dinner.isSample && dinner.status === "served" ? dinner.serveMin : nowMin(dinner);
+  const waits = dishes.flatMap((dish) => {
+    const list = steps.filter((step) => step.dishId === dish._id);
+    const minutes = Math.round(dinner.serveMin - minute(dinner, list.at(-1)!.plannedEnd));
+    return list.some((step) => step.actualStart !== undefined) && minutes > dish.holdMin
+      ? [{ dishId: dish._id, minutes }]
       : [];
   });
   return { name, cook, time, oven, wall, title, positions, shelf, last, clashes, now, waits };

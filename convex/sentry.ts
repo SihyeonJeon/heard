@@ -1,16 +1,20 @@
 import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
+
+// Skips delivery when the DSN is unset and sends a null IP address otherwise.
 export const report = internalAction({
   args: {
     message: v.string(),
     code: v.string(),
     lateMs: v.optional(v.number()),
   },
-  handler: async (_, a) => {
+  handler: async (_ctx, args) => {
     const dsn = process.env.SENTRY_DSN;
-    if (!dsn) return;
-    const url = new URL(dsn),
-      project = url.pathname.split("/").pop();
+    if (!dsn) {
+      return;
+    }
+    const url = new URL(dsn);
+    const project = url.pathname.split("/").pop();
     const endpoint = url.origin + url.pathname.replace(/[^/]+$/, "") + "api/" + project + "/store/";
     const response = await fetch(endpoint, {
       method: "POST",
@@ -24,11 +28,13 @@ export const report = internalAction({
         platform: "node",
         user: { ip_address: null },
         level: "error",
-        message: a.message,
-        tags: { dinner: a.code, late_ms: a.lateMs?.toString() },
+        message: args.message,
+        tags: { dinner: args.code, late_ms: args.lateMs?.toString() },
       }),
     });
-    if (!response.ok) throw Error(String(response.status));
+    if (!response.ok) {
+      throw Error(String(response.status));
+    }
     return (await response.json()).id as string;
   },
 });

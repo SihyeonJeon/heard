@@ -3,36 +3,45 @@ import { useEffect, useRef, useState } from "react";
 import { display, slotName, slots, type Step, type Live } from "./display";
 import { epoch, minute } from "./data/preview";
 import type { Doc } from "../convex/_generated/dataModel";
-export function Clash({ k, c, readOnly = false }: { k: Live; c: Doc<"clashes">; readOnly?: boolean }) {
-  const { name, time, oven } = display(k.data);
-  const temp = c.kind === "temperature",
-    hob = c.kind === "rings",
-    place = hob ? "ring" : "shelf";
-  const step = k.data.steps.find(
-    (s) => s.dishId === c.dishId && s.plannedStart <= c.fromAt && s.plannedEnd > c.fromAt,
+export function Clash({
+  session,
+  clash,
+  readOnly = false,
+}: {
+  session: Live;
+  clash: Doc<"clashes">;
+  readOnly?: boolean;
+}) {
+  const { name, time, oven } = display(session.data);
+  const temp = clash.kind === "temperature";
+  const hob = clash.kind === "rings";
+  const place = hob ? "ring" : "shelf";
+  const step = session.data.steps.find(
+    (step) =>
+      step.dishId === clash.dishId && step.plannedStart <= clash.fromAt && step.plannedEnd > clash.fromAt,
   );
   return (
     <article className="ticket late clash-card">
       <header>
         <p className="t-when num">
-          {time(c.fromAt)} to {time(c.toAt)}
+          {time(clash.fromAt)} to {time(clash.toAt)}
         </p>
         <p className="t-timer">{hob ? "Hob" : oven(step?.ovenId)}</p>
         <h3 className="t-what">
-          {name(c.dishId)}: {temp ? c.wantC + "°C" : "no free " + place}
+          {name(clash.dishId)}: {temp ? clash.wantC + "°C" : "no free " + place}
         </h3>
       </header>
       <div className="t-body">
         <p className="t-line">
           {temp
-            ? "The oven is at " + c.haveC + "°C then, for " + name(c.withDishId) + "."
+            ? "The oven is at " + clash.haveC + "°C then, for " + name(clash.withDishId) + "."
             : "Every " + place + " is taken then."}
         </p>
       </div>
       {temp && !readOnly && (
         <div className="t-acts">
-          <button className="btn btn-primary" type="button" onClick={() => k.share(c._id)}>
-            Share at {Math.max(c.wantC!, c.haveC!)}°C
+          <button className="btn btn-primary" type="button" onClick={() => session.share(clash._id)}>
+            Share at {Math.max(clash.wantC!, clash.haveC!)}°C
           </button>
         </div>
       )}
@@ -41,30 +50,30 @@ export function Clash({ k, c, readOnly = false }: { k: Live; c: Doc<"clashes">; 
 }
 type Bar = { start: number; end: number; label: string; kind: string };
 function Row({ label, bars, start, span }: { label: string; bars: Bar[]; start: number; span: number }) {
-  const ref = useRef<HTMLDivElement>(null),
-    [width, set] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
   useEffect(() => {
-    const r = new ResizeObserver(([e]) => set(e.contentRect.width));
-    r.observe(ref.current!);
-    return () => r.disconnect();
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
   }, []);
-  const lanes = slots(bars.map((x, i) => ({ ...x, order: i, id: String(i) })));
-  const n = Math.min(3, 1 + Math.max(0, ...lanes.values()));
+  const lanes = slots(bars.map((bar, index) => ({ ...bar, order: index, id: String(index) })));
+  const laneCount = Math.min(3, 1 + Math.max(0, ...lanes.values()));
   return (
     <>
       <p className="tt-label">{label}</p>
-      <div ref={ref} className={"tt-track" + (n > 1 ? " lanes-" + n : "")}>
-        {bars.map((b, i) => {
-          const w = (b.end - b.start) / span,
-            lane = Math.min(3, lanes.get(String(i))! + 1);
+      <div ref={ref} className={"tt-track" + (laneCount > 1 ? " lanes-" + laneCount : "")}>
+        {bars.map((bar, index) => {
+          const widthFraction = (bar.end - bar.start) / span;
+          const lane = Math.min(3, lanes.get(String(index))! + 1);
           return (
             <span
-              key={i}
-              className={["tt-bar", b.kind, lane > 1 ? "lane-" + lane : ""].filter(Boolean).join(" ")}
-              style={{ left: ((b.start - start) * 100) / span + "%", width: w * 100 + "%" }}
-              title={b.label}
+              key={index}
+              className={["tt-bar", bar.kind, lane > 1 ? "lane-" + lane : ""].filter(Boolean).join(" ")}
+              style={{ left: ((bar.start - start) * 100) / span + "%", width: widthFraction * 100 + "%" }}
+              title={bar.label}
             >
-              {w * width >= 40 && b.label}
+              {widthFraction * width >= 40 && bar.label}
             </span>
           );
         })}
@@ -72,63 +81,83 @@ function Row({ label, bars, start, span }: { label: string; bars: Bar[]; start: 
     </>
   );
 }
-export function Timeline({ k, readOnly = false }: { k: Live; readOnly?: boolean }) {
-  const b = k.data,
-    { dinner: d, steps, tickets, ovens } = b;
-  const { clashes, positions, name, oven, time, wall } = display(b);
-  if (!b.dishes.length) return <p className="lede">Add a dish to see the timetable.</p>;
-  const start = (tickets[0]?.fireMin ?? 0) - 5,
-    end = d.serveMin + 10,
-    span = end - start;
+export function Timeline({ session, readOnly = false }: { session: Live; readOnly?: boolean }) {
+  const board = session.data;
+  const { dinner, steps, tickets, ovens } = board;
+  const { clashes, positions, name, oven, time, wall } = display(board);
+  if (!board.dishes.length) {
+    return <p className="lede">Add a dish to see the timetable.</p>;
+  }
+  const start = (tickets[0]?.fireMin ?? 0) - 5;
+  const end = dinner.serveMin + 10;
+  const span = end - start;
   const axis = [];
-  for (let m = start; m <= end; m++)
-    if (wall(epoch(d, m)) % 30 === 0)
+  for (let minuteMark = start; minuteMark <= end; minuteMark++) {
+    if (wall(epoch(dinner, minuteMark)) % 30 === 0) {
       axis.push(
-        <span key={m} className="num" style={{ left: ((m - start) * 100) / span + "%" }}>
-          {time(epoch(d, m))}
+        <span key={minuteMark} className="num" style={{ left: ((minuteMark - start) * 100) / span + "%" }}>
+          {time(epoch(dinner, minuteMark))}
         </span>,
       );
+    }
+  }
   const rows: { label: string; bars: Bar[] }[] = [];
-  function bar(s: Step): Bar {
-    const label = name(s.dishId);
+  function bar(step: Step): Bar {
+    const label = name(step.dishId);
     return {
-      start: minute(d, s.plannedStart),
-      end: minute(d, s.plannedEnd),
-      label: label + (s.ovenId ? " " + s.tempC + "°C" : s.isRest ? ", resting" : ""),
-      kind: s.ovenId
-        ? clashes.some((c) => c.dishId === s.dishId && s.plannedStart < c.toAt && s.plannedEnd > c.fromAt)
+      start: minute(dinner, step.plannedStart),
+      end: minute(dinner, step.plannedEnd),
+      label: label + (step.ovenId ? " " + step.tempC + "°C" : step.isRest ? ", resting" : ""),
+      kind: step.ovenId
+        ? clashes.some(
+            (clash) =>
+              clash.dishId === step.dishId &&
+              step.plannedStart < clash.toAt &&
+              step.plannedEnd > clash.fromAt,
+          )
           ? "clash"
           : ""
-        : s.handsOn
+        : step.handsOn
           ? "hands"
-          : s.place === "hob"
+          : step.place === "hob"
             ? "on-hob"
             : "heat",
     };
   }
-  for (const o of ovens) {
-    const heat = tickets.find((t) => t.ovenId === o._id && t.kind === "preheat");
-    for (let i = 0; i < o.shelves; i++) {
-      const bars = steps.filter((s) => s.ovenId === o._id && positions.get(s._id) === i).map(bar);
-      if (!i && heat)
+  for (const ovenRecord of ovens) {
+    const heat = tickets.find((ticket) => ticket.ovenId === ovenRecord._id && ticket.kind === "preheat");
+    for (let shelfIndex = 0; shelfIndex < ovenRecord.shelves; shelfIndex++) {
+      const bars = steps
+        .filter((step) => step.ovenId === ovenRecord._id && positions.get(step._id) === shelfIndex)
+        .map(bar);
+      if (!shelfIndex && heat) {
         bars.unshift({
           start: heat.fireMin,
-          end: heat.fireMin + b.kitchen.preheatMin,
+          end: heat.fireMin + board.kitchen.preheatMin,
           label: "Heat",
           kind: "heat",
         });
-      rows.push({ label: oven(o._id) + ", " + slotName(o.shelves, i), bars });
+      }
+      rows.push({ label: oven(ovenRecord._id) + ", " + slotName(ovenRecord.shelves, shelfIndex), bars });
     }
   }
-  const hob = steps.filter((s) => s.place === "hob");
-  for (let i = 0; i <= Math.max(0, ...hob.map((s) => positions.get(s._id)!)); i++)
-    rows.push({ label: "Hob " + (i + 1), bars: hob.filter((s) => positions.get(s._id) === i).map(bar) });
-  rows.push({ label: "Counter", bars: steps.filter((s) => s.place === "counter").map(bar) });
+  const hob = steps.filter((step) => step.place === "hob");
+  for (
+    let ringIndex = 0;
+    ringIndex <= Math.max(0, ...hob.map((step) => positions.get(step._id)!));
+    ringIndex++
+  ) {
+    rows.push({
+      label: "Hob " + (ringIndex + 1),
+      bars: hob.filter((step) => positions.get(step._id) === ringIndex).map(bar),
+    });
+  }
+  rows.push({ label: "Counter", bars: steps.filter((step) => step.place === "counter").map(bar) });
   return (
     <>
       <div className="clashes">
-        {clashes.map((c) => (
-          <Clash key={c._id} k={k} c={c} readOnly={readOnly} />
+        {clashes.map((clash) => (
+          <Clash key={clash._id} session={session} clash={clash} readOnly={readOnly} />
         ))}
       </div>
       <div className="table">

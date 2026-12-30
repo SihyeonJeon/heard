@@ -10,7 +10,7 @@ import { display, type Live } from "./display";
 import "@fontsource-variable/roboto-flex";
 import "./styles.css";
 const dsn = import.meta.env.VITE_SENTRY_DSN;
-if (dsn)
+if (dsn) {
   Sentry.init({
     dsn,
     sendDefaultPii: false,
@@ -22,12 +22,15 @@ if (dsn)
       return event;
     },
   });
+}
 type Route = ReturnType<typeof useRoute>;
 const path = location.pathname;
 function nextHour() {
-  const d = new Date(Date.now() + 7200000);
-  if (d.getMinutes() || d.getSeconds() || d.getMilliseconds()) d.setHours(d.getHours() + 1);
-  return d.setMinutes(0, 0, 0);
+  const startTime = new Date(Date.now() + 7200000);
+  if (startTime.getMinutes() || startTime.getSeconds() || startTime.getMilliseconds()) {
+    startTime.setHours(startTime.getHours() + 1);
+  }
+  return startTime.setMinutes(0, 0, 0);
 }
 const link = (
   <a className="btn btn-primary" href="/new">
@@ -41,14 +44,16 @@ const bar = (
     </a>
   </header>
 );
-function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
-  const b = k?.data,
-    d = b?.dinner,
-    served = d?.status === "served";
+function Home({ session, failed = false }: { session?: Live; failed?: boolean }) {
+  const board = session?.data;
+  const dinner = board?.dinner;
+  const served = dinner?.status === "served";
   const [changed, mark] = useState(false);
   useEffect(() => {
-    if (b?.calls.some((c) => c.cookId === k?.cookId)) mark(true);
-  }, [b, k?.cookId]);
+    if (board?.calls.some((call) => call.cookId === session?.cookId)) {
+      mark(true);
+    }
+  }, [board, session?.cookId]);
   return (
     <div className="home">
       <header className="top">
@@ -57,8 +62,8 @@ function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
       </header>
       <main className="phones">
         {["Sam", "You", "Priya"].map((name) => {
-          const pretend = name !== "You",
-            c = b?.cooks.find((c) => c.name === name);
+          const pretend = name !== "You";
+          const member = board?.cooks.find((candidate) => candidate.name === name);
           return (
             <section className={pretend ? "phone pretend" : "phone you"} inert={pretend} key={name}>
               <p className="phone-label">
@@ -71,7 +76,9 @@ function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
                 )}
               </p>
               <div className="phone-frame">
-                {k && c && <Cook k={{ ...k, cookId: c._id }} home pretend={pretend} />}
+                {session && member && (
+                  <Cook session={{ ...session, cookId: member._id }} home pretend={pretend} />
+                )}
               </div>
             </section>
           );
@@ -82,8 +89,8 @@ function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
           ? "The sample kitchen did not start. Reload to try again."
           : served
             ? "Dinner is served. Plan your own."
-            : changed && b
-              ? "Every phone moved. Dinner at " + display(b).time(b.dinner.serveAt) + "."
+            : changed && board
+              ? "Every phone moved. Dinner at " + display(board).time(board.dinner.serveAt) + "."
               : "Tell the kitchen the potatoes need 20 more."}
       </p>
       {served ? (
@@ -98,11 +105,11 @@ function Home({ k, failed = false }: { k?: Live; failed?: boolean }) {
     </div>
   );
 }
-function Form({ route, k }: { route: Route; k?: ReturnType<typeof useDinner> }) {
-  const b = k?.data,
-    names = b?.cooks.map((c) => c.name) ?? [],
-    full = names.length >= 8;
-  const [busy, set] = useState(false);
+function Form({ route, session }: { route: Route; session?: ReturnType<typeof useDinner> }) {
+  const board = session?.data;
+  const names = board?.cooks.map((member) => member.name) ?? [];
+  const full = names.length >= 8;
+  const [busy, setBusy] = useState(false);
   return (
     <div className="page">
       {bar}
@@ -113,9 +120,11 @@ function Form({ route, k }: { route: Route; k?: ReturnType<typeof useDinner> }) 
         </>
       ) : (
         <>
-          <h1>{b ? "Dinner at " + display(b).time(b.dinner.serveAt) + "." : "Start a kitchen."}</h1>
+          <h1>
+            {board ? "Dinner at " + display(board).time(board.dinner.serveAt) + "." : "Start a kitchen."}
+          </h1>
           <p className="lede">
-            {b
+            {board
               ? new Intl.ListFormat("en-GB").format(names) +
                 (names.length === 1 ? " is" : " are") +
                 " cooking. Type your first name to get your jobs on this phone."
@@ -123,21 +132,25 @@ function Form({ route, k }: { route: Route; k?: ReturnType<typeof useDinner> }) 
           </p>
           <form
             className="form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const name = String(new FormData(e.currentTarget).get("name")).trim();
-              if (!name) return;
-              set(true);
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const name = String(new FormData(event.currentTarget).get("name")).trim();
+              if (!name) {
+                return;
+              }
+              setBusy(true);
               try {
-                if (k) await k.join(name);
-                else
+                if (session) {
+                  await session.join(name);
+                } else {
                   await route.host(
                     { name: "Heard", shelves: [2], hobRings: 4, shareWithinC: 10, preheatMin: 15 },
                     name,
                     nextHour(),
                   );
+                }
               } finally {
-                set(false);
+                setBusy(false);
               }
             }}
           >
@@ -146,7 +159,7 @@ function Form({ route, k }: { route: Route; k?: ReturnType<typeof useDinner> }) 
               <span className="input-row">
                 <input name="name" className="input" type="text" autoComplete="given-name" required />
                 <button className="btn btn-primary" type="submit" disabled={busy || full}>
-                  {k ? "Join the kitchen" : "Start"}
+                  {session ? "Join the kitchen" : "Start"}
                 </button>
               </span>
             </label>
@@ -157,30 +170,33 @@ function Form({ route, k }: { route: Route; k?: ReturnType<typeof useDinner> }) 
     </div>
   );
 }
-function Served({ k, route }: { k: Live; route: Route }) {
-  const b = k.data,
-    d = b.dinner,
-    { time } = display(b);
+function Served({ session, route }: { session: Live; route: Route }) {
+  const board = session.data;
+  const dinner = board.dinner;
+  const { time } = display(board);
   return (
     <div className="page">
       {bar}
-      <h1>Dinner was at {time(d.servedAt!)}.</h1>
+      <h1>Dinner was at {time(dinner.servedAt!)}.</h1>
       <p className="served-times">
-        Planned for {time(d.plannedServeAt)}.
-        {d.serveMin > 0 && " The timetable moved " + d.serveMin + " min while you cooked."}
+        Planned for {time(dinner.plannedServeAt)}.
+        {dinner.serveMin > 0 && " The timetable moved " + dinner.serveMin + " min while you cooked."}
       </p>
       <h2>What this kitchen learned</h2>
-      {b.measures.length ? (
+      {board.measures.length ? (
         <div className="measures">
-          {b.measures.map((m) => (
-            <div className="measure" key={m._id}>
-              <b>{b.dishes.find((x) => x.name.toLowerCase().trim() === m.dishName)?.name ?? m.dishName}</b>
+          {board.measures.map((measure) => (
+            <div className="measure" key={measure._id}>
+              <b>
+                {board.dishes.find((dish) => dish.name.toLowerCase().trim() === measure.dishName)?.name ??
+                  measure.dishName}
+              </b>
               <span>
-                recipe<strong className="num">{m.recipeMinutes} min</strong>
+                recipe<strong className="num">{measure.recipeMinutes} min</strong>
               </span>
               <span>
-                this {m.place}
-                <strong className="num">{m.measuredMinutes} min</strong>
+                this {measure.place}
+                <strong className="num">{measure.measuredMinutes} min</strong>
               </span>
             </div>
           ))}
@@ -192,9 +208,13 @@ function Served({ k, route }: { k: Live; route: Route }) {
         <a
           className="btn btn-primary"
           href={path}
-          onClick={(e) => {
-            e.preventDefault();
-            void route.host(b.kitchen.code, b.cooks.find((c) => c._id === k.cookId)!.name, nextHour());
+          onClick={(event) => {
+            event.preventDefault();
+            void route.host(
+              board.kitchen.code,
+              board.cooks.find((member) => member._id === session.cookId)!.name,
+              nextHour(),
+            );
           }}
         >
           Plan the next dinner
@@ -205,27 +225,40 @@ function Served({ k, route }: { k: Live; route: Route }) {
   );
 }
 function Dinner({ route }: { route: Route }) {
-  const k = useDinner(route.refData!);
+  const session = useDinner(route.refData!);
   const [, update] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => update((x) => x + 1), 250);
+    const timer = setInterval(() => update((tick) => tick + 1), 250);
     return () => clearInterval(timer);
   }, []);
-  const d = k.data?.dinner;
+  const dinner = session.data?.dinner;
   useEffect(() => {
-    document.body.classList.toggle("plain", path !== "/" && (!k.cookId || d?.status !== "cooking"));
-  }, [d?.status, k.cookId]);
-  if (!k.data) return path === "/" ? <Home /> : null;
-  if (!k.cookId) return <Form route={route} k={k} />;
-  const live = { ...k, cookId: k.cookId, data: k.data };
-  if (path === "/") return <Home k={live} />;
-  if (d?.status === "planning") return <Plan k={live} />;
-  return d?.status === "served" ? <Served k={live} route={route} /> : <Cook k={live} />;
+    document.body.classList.toggle(
+      "plain",
+      path !== "/" && (!session.cookId || dinner?.status !== "cooking"),
+    );
+  }, [dinner?.status, session.cookId]);
+  if (!session.data) {
+    return path === "/" ? <Home /> : null;
+  }
+  if (!session.cookId) {
+    return <Form route={route} session={session} />;
+  }
+  const live = { ...session, cookId: session.cookId, data: session.data };
+  if (path === "/") {
+    return <Home session={live} />;
+  }
+  if (dinner?.status === "planning") {
+    return <Plan session={live} />;
+  }
+  return dinner?.status === "served" ? <Served session={live} route={route} /> : <Cook session={live} />;
 }
 function App() {
   const route = useRoute();
   useEffect(() => {
-    if (path === "/new" || route.unknown) document.body.className = "plain";
+    if (path === "/new" || route.unknown) {
+      document.body.className = "plain";
+    }
   }, [route.unknown]);
   return (
     <>

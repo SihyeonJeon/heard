@@ -9,26 +9,26 @@ export const client = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
 type Ref = { code: string; dinnerId: Id<"dinners"> };
 type Session = Ref & { cookId: Id<"cooks"> };
 const key = (id: string) => "heard:" + id;
-function remember(s: Session) {
-  localStorage.setItem(key(s.dinnerId), s.cookId);
-  return s;
+function remember(session: Session) {
+  localStorage.setItem(key(session.dinnerId), session.cookId);
+  return session;
 }
 export function useRoute() {
-  const path = location.pathname,
-    code = path.split("/")[2];
+  const path = location.pathname;
+  const code = path.split("/")[2];
   const kitchen = useQuery(api.kitchens.byCode, code ? { code } : "skip");
 
-  const sample = useAction(api.dinners.sample),
-    createKitchen = useAction(api.kitchens.create),
-    create = useMutation(api.dinners.create);
+  const sample = useAction(api.dinners.sample);
+  const createKitchen = useAction(api.kitchens.create);
+  const create = useMutation(api.dinners.create);
   const [failed, fail] = useState(false);
-  const [demo, setDemo] = useState<Session>(),
-    once = useRef(false);
+  const [demo, setDemo] = useState<Session>();
+  const once = useRef(false);
   useEffect(() => {
     if (path === "/" && !once.current) {
       once.current = true;
       void sample({})
-        .then((s) => setDemo(remember(s)))
+        .then((session) => setDemo(remember(session)))
         .catch(() => fail(true));
     }
   }, [path, sample]);
@@ -58,31 +58,33 @@ export function useDinner(ref: Ref) {
   const { code, dinnerId } = ref;
   const data = useQuery(api.dinners.get, ref);
   const [cookId, setCook] = useState(() => localStorage.getItem(key(dinnerId)) as Id<"cooks"> | null);
-  const join = useMutation(api.dinners.join),
-    seen = useMutation(api.dinners.seen);
-  const read = useAction(api.firecrawl.read),
-    fromText = useMutation(api.firecrawl.fromText);
-  const add = useMutation(api.dinners.add),
-    remove = useMutation(api.dinners.remove),
-    edit = useMutation(api.dinners.edit),
-    editStep = useMutation(api.dinners.editStep),
-    setOwner = useMutation(api.dinners.setOwner),
-    share = useMutation(api.dinners.shareAnyway);
-  const start = useMutation(api.dinners.start),
-    served = useMutation(api.dinners.served),
-    apply = useMutation(api.calls.apply),
-    undo = useMutation(api.calls.undo),
-    token = useAction(api.assemblyai.token);
-  const schedule = useMutation(api.dinners.schedule),
-    roast = useMutation(api.dinners.roast);
-  const update = useMutation(api.kitchens.update),
-    set = useMutation(api.kitchens.set),
-    commit = useMutation(api.plan.commit);
+  const join = useMutation(api.dinners.join);
+  const seen = useMutation(api.dinners.seen);
+  const read = useAction(api.firecrawl.read);
+  const fromText = useMutation(api.firecrawl.fromText);
+  const add = useMutation(api.dinners.add);
+  const remove = useMutation(api.dinners.remove);
+  const edit = useMutation(api.dinners.edit);
+  const editStep = useMutation(api.dinners.editStep);
+  const setOwner = useMutation(api.dinners.setOwner);
+  const share = useMutation(api.dinners.shareAnyway);
+  const start = useMutation(api.dinners.start);
+  const served = useMutation(api.dinners.served);
+  const apply = useMutation(api.calls.apply);
+  const undo = useMutation(api.calls.undo);
+  const token = useAction(api.assemblyai.token);
+  const schedule = useMutation(api.dinners.schedule);
+  const roast = useMutation(api.dinners.roast);
+  const update = useMutation(api.kitchens.update);
+  const setOvens = useMutation(api.kitchens.set);
+  const commit = useMutation(api.plan.commit);
   const samples = useQuery(api.firecrawl.samples, data?.dinner.status === "planning" ? ref : "skip");
   useEffect(() => {
-    if (!cookId) return;
-    const session = crypto.randomUUID(),
-      beat = () => void seen({ code, dinnerId, cookId, session });
+    if (!cookId) {
+      return;
+    }
+    const session = crypto.randomUUID();
+    const beat = () => void seen({ code, dinnerId, cookId, session });
     beat();
     const timer = setInterval(beat, 15000);
     return () => clearInterval(timer);
@@ -100,16 +102,16 @@ export function useDinner(ref: Ref) {
       remember({ ...ref, cookId: id });
       setCook(id);
     },
-    settings: async (a: {
+    settings: async (settings: {
       name: string;
       shelves: number[];
       hobRings: number;
       preheatMin: number;
       shareWithinC: number;
     }) => {
-      const { shelves, ...rest } = a;
+      const { shelves, ...rest } = settings;
       await update({ code, ...rest });
-      await set({ code, shelves });
+      await setOvens({ code, shelves });
       await commit(ref);
     },
     read: (url: string) => read({ ...ref, url }),
@@ -120,18 +122,18 @@ export function useDinner(ref: Ref) {
     remove: (dishId: Id<"dishes">) => remove({ ...ref, dishId }),
     owner: (dishId: Id<"dishes">, id?: Id<"cooks">) => setOwner({ ...ref, dishId, cookId: id }),
     edit: (dishId: Id<"dishes">, name: string, holdMin: number) => edit({ ...ref, dishId, name, holdMin }),
-    step: (s: Doc<"dishSteps">) =>
+    step: (step: Doc<"dishSteps">) =>
       editStep({
         ...ref,
-        dishId: s.dishId,
-        stepId: s._id,
+        dishId: step.dishId,
+        stepId: step._id,
         cookId: cookId!,
-        sentence: s.sentence,
-        minutes: s.minutes,
-        tempC: s.tempC,
-        place: s.place,
-        handsOn: s.handsOn,
-        isRest: s.isRest,
+        sentence: step.sentence,
+        minutes: step.minutes,
+        tempC: step.tempC,
+        place: step.place,
+        handsOn: step.handsOn,
+        isRest: step.isRest,
       }),
     share: (clashId: Id<"clashes">) => share({ ...ref, clashId }),
     start: () => start(ref),

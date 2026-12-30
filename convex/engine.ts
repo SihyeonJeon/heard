@@ -45,93 +45,114 @@ type Ticket = {
   tempC?: number;
   ovenToC?: number;
 };
-const length = (d: Dish, oven = false) =>
-  d.steps.reduce((n, s) => n + (!oven || s.place === "oven" ? s.minutes : 0), 0);
-const overlaps = (a: Slot, b: Slot) => a.startMin < b.endMin && b.startMin < a.endMin;
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-export function range(n: number, min: number, max: number) {
-  if (!Number.isInteger(n) || n < min || n > max) throw Error("Out of range");
-  return n;
+const length = (dish: Dish, oven = false) =>
+  dish.steps.reduce((minutes, step) => minutes + (!oven || step.place === "oven" ? step.minutes : 0), 0);
+const overlaps = (left: Slot, right: Slot) => left.startMin < right.endMin && right.startMin < left.endMin;
+const compare = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+// Rejects non-integers and values outside the inclusive bounds.
+export function range(value: number, min: number, max: number) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw Error("Out of range");
+  }
+  return value;
 }
+
+// Places started dishes first and returns the timetable, clashes and ticket assignments together.
 export function plan(
-  k: Kitchen,
+  kitchen: Kitchen,
   input: Dish[],
   cooks: { id: string; name: string }[],
   { now, fixed = [], shared = [] }: { now?: number; fixed?: Fixed[]; shared?: Pair[] } = {},
 ) {
-  range(k.ovens.length, 1, 4);
-  k.ovens.forEach((o) => range(o.shelves, 1, 4));
-  range(k.hobRings, 1, 8);
+  range(kitchen.ovens.length, 1, 4);
+  kitchen.ovens.forEach((oven) => range(oven.shelves, 1, 4));
+  range(kitchen.hobRings, 1, 8);
   range(input.length, 1, 12);
   range(cooks.length, 1, 8);
-  for (const d of input) {
-    range(d.steps.length, 1, 30);
-    for (const s of d.steps) {
-      range(s.minutes, 1, 600);
-      if (s.place === "oven" || s.ovenTempC !== undefined) range(s.ovenTempC!, 50, 300);
+  for (const dish of input) {
+    range(dish.steps.length, 1, 30);
+    for (const step of dish.steps) {
+      range(step.minutes, 1, 600);
+      if (step.place === "oven" || step.ovenTempC !== undefined) {
+        range(step.ovenTempC!, 50, 300);
+      }
     }
   }
   const dishes = [...input].sort(
-    (a, b) => length(b, true) - length(a, true) || length(b) - length(a) || compare(a.name, b.name),
+    (left, right) =>
+      length(right, true) - length(left, true) ||
+      length(right) - length(left) ||
+      compare(left.name, right.name),
   );
-  const ovens = [...k.ovens].sort((a, b) => compare(a.id, b.id));
-  const placed: Slot[] = [],
-    clashes: Clash[] = [],
-    waits: { dishId: string; minutes: number }[] = [];
-  const started = new Map(fixed.map((s) => [s.stepId, s]));
+  const ovens = [...kitchen.ovens].sort((left, right) => compare(left.id, right.id));
+  const placed: Slot[] = [];
+  const clashes: Clash[] = [];
+  const waits: { dishId: string; minutes: number }[] = [];
+  const started = new Map(fixed.map((fixedStep) => [fixedStep.stepId, fixedStep]));
   const ends = new Map<Dish, number>();
   let serveShiftMin = 0;
-  function conflicts(s: Slot, limit: number) {
+  function conflicts(slot: Slot, limit: number) {
     const found: Clash[] = [];
     const others = placed.filter(
-      (o) => o.step.place === s.step.place && o.ovenId === s.ovenId && overlaps(s, o),
+      (other) =>
+        other.step.place === slot.step.place && other.ovenId === slot.ovenId && overlaps(slot, other),
     );
     function add(
-      o: Slot,
+      other: Slot,
       kind: Clash["kind"],
-      fromMin = Math.max(s.startMin, o.startMin),
-      toMin = Math.min(s.endMin, o.endMin),
+      fromMin = Math.max(slot.startMin, other.startMin),
+      toMin = Math.min(slot.endMin, other.endMin),
     ) {
       found.push({
-        dishId: s.dish.id,
-        withDishId: o.dish.id,
+        dishId: slot.dish.id,
+        withDishId: other.dish.id,
         kind,
         fromMin,
         toMin,
-        ...(s.ovenId ? { wantC: s.step.ovenTempC, haveC: o.step.ovenTempC } : {}),
+        ...(slot.ovenId ? { wantC: slot.step.ovenTempC, haveC: other.step.ovenTempC } : {}),
       });
     }
-    for (const o of others) {
+    for (const other of others) {
       if (
-        s.ovenId &&
-        Math.abs(s.step.ovenTempC! - o.step.ovenTempC!) > k.shareWithinC &&
+        slot.ovenId &&
+        Math.abs(slot.step.ovenTempC! - other.step.ovenTempC!) > kitchen.shareWithinC &&
         !shared.some(
-          (p) =>
-            p.sharedOverride && [p.dishId, p.withDishId].every((id) => id === s.dish.id || id === o.dish.id),
+          (pair) =>
+            pair.sharedOverride &&
+            [pair.dishId, pair.withDishId].every((id) => id === slot.dish.id || id === other.dish.id),
         )
-      )
-        add(o, "temperature");
+      ) {
+        add(other, "temperature");
+      }
     }
     const times = [
       ...new Set([
-        s.startMin,
-        s.endMin,
-        ...others.flatMap((o) => [Math.max(o.startMin, s.startMin), Math.min(o.endMin, s.endMin)]),
+        slot.startMin,
+        slot.endMin,
+        ...others.flatMap((other) => [
+          Math.max(other.startMin, slot.startMin),
+          Math.min(other.endMin, slot.endMin),
+        ]),
       ]),
-    ].sort((a, b) => a - b);
-    for (let i = 1; i < times.length; i++) {
-      const active = others.filter((o) => o.startMin < times[i] && o.endMin > times[i - 1]);
+    ].sort((left, right) => left - right);
+    for (let boundary = 1; boundary < times.length; boundary++) {
+      const active = others.filter(
+        (other) => other.startMin < times[boundary] && other.endMin > times[boundary - 1],
+      );
       if (active.length >= limit) {
-        const last = active.at(-1)!,
-          prev = found.at(-1);
+        const last = active.at(-1)!;
+        const prev = found.at(-1);
         if (
           prev &&
           prev.kind !== "temperature" &&
           prev.withDishId === last.dish.id &&
-          prev.toMin === times[i - 1]
-        )
-          prev.toMin = times[i];
-        else add(last, s.ovenId ? "shelves" : "rings", times[i - 1], times[i]);
+          prev.toMin === times[boundary - 1]
+        ) {
+          prev.toMin = times[boundary];
+        } else {
+          add(last, slot.ovenId ? "shelves" : "rings", times[boundary - 1], times[boundary]);
+        }
       }
     }
     return found;
@@ -139,27 +160,38 @@ export function plan(
   for (const dish of dishes) {
     const first = started.get(dish.steps[0].id);
     if (!first) {
-      if (now !== undefined) serveShiftMin = Math.max(serveShiftMin, now + length(dish));
+      if (now !== undefined) {
+        serveShiftMin = Math.max(serveShiftMin, now + length(dish));
+      }
       continue;
     }
     let at = first.startMin;
     for (const step of dish.steps) {
-      const f = started.get(step.id);
-      const s: Slot = {
+      const fixedStep = started.get(step.id);
+      const slot: Slot = {
         dish,
         step,
         stepId: step.id,
         startMin: at,
         endMin: at + step.minutes,
         crowded: false,
-        ...f,
+        ...fixedStep,
       };
-      if (step.place === "oven" && !s.ovenId)
-        s.ovenId = ovens.find((o) => !conflicts({ ...s, ovenId: o.id }, o.shelves).length)?.id ?? ovens[0].id;
-      if (s.step.place !== "counter")
-        clashes.push(...conflicts(s, s.ovenId ? ovens.find((o) => o.id === s.ovenId)!.shelves : k.hobRings));
-      placed.push(s);
-      at = s.endMin;
+      if (step.place === "oven" && !slot.ovenId) {
+        slot.ovenId =
+          ovens.find((oven) => !conflicts({ ...slot, ovenId: oven.id }, oven.shelves).length)?.id ??
+          ovens[0].id;
+      }
+      if (slot.step.place !== "counter") {
+        clashes.push(
+          ...conflicts(
+            slot,
+            slot.ovenId ? ovens.find((oven) => oven.id === slot.ovenId)!.shelves : kitchen.hobRings,
+          ),
+        );
+      }
+      placed.push(slot);
+      at = slot.endMin;
     }
     ends.set(dish, at);
     serveShiftMin = Math.max(serveShiftMin, at);
@@ -167,16 +199,20 @@ export function plan(
   for (const dish of dishes) {
     if (ends.has(dish)) {
       const minutes = serveShiftMin - ends.get(dish)!;
-      if (minutes > dish.holdMin) waits.push({ dishId: dish.id, minutes });
+      if (minutes > dish.holdMin) {
+        waits.push({ dishId: dish.id, minutes });
+      }
       continue;
     }
     let fallback: { slots: Slot[]; issues: Clash[] } | undefined;
     for (let delay = 0; delay <= dish.holdMin; delay++) {
       let at = serveShiftMin - delay - length(dish);
-      if (now !== undefined && at < now) break;
+      if (now !== undefined && at < now) {
+        break;
+      }
       const issues: Clash[] = [];
       const slots = dish.steps.map((step) => {
-        const s: Slot = {
+        const slot: Slot = {
           dish,
           step,
           stepId: step.id,
@@ -184,105 +220,132 @@ export function plan(
           endMin: at + step.minutes,
           crowded: false,
         };
-        at = s.endMin;
-        if (step.place === "hob") issues.push(...conflicts(s, k.hobRings));
-        if (step.place === "oven") {
-          const options = ovens.map((o) => ({
-            id: o.id,
-            bad: conflicts({ ...s, ovenId: o.id }, o.shelves),
-          }));
-          const cost = (o: (typeof options)[number]) => new Set(o.bad.map((c) => c.withDishId)).size;
-          const best = options.sort((a, b) => cost(a) - cost(b))[0];
-          s.ovenId = best.id;
-          issues.push(...best.bad);
+        at = slot.endMin;
+        if (step.place === "hob") {
+          issues.push(...conflicts(slot, kitchen.hobRings));
         }
-        return s;
+        if (step.place === "oven") {
+          const options = ovens.map((oven) => ({
+            id: oven.id,
+            clashes: conflicts({ ...slot, ovenId: oven.id }, oven.shelves),
+          }));
+          const conflictingDishCount = (option: (typeof options)[number]) =>
+            new Set(option.clashes.map((clash) => clash.withDishId)).size;
+          const best = options.sort(
+            (left, right) => conflictingDishCount(left) - conflictingDishCount(right),
+          )[0];
+          slot.ovenId = best.id;
+          issues.push(...best.clashes);
+        }
+        return slot;
       });
-      if (!delay || !issues.length) fallback = { slots, issues };
-      if (!issues.length) break;
+      if (!delay || !issues.length) {
+        fallback = { slots, issues };
+      }
+      if (!issues.length) {
+        break;
+      }
     }
     placed.push(...fallback!.slots);
     clashes.push(...fallback!.issues);
   }
-  placed.sort((a, b) => dishes.indexOf(a.dish) - dishes.indexOf(b.dish));
+  placed.sort((left, right) => dishes.indexOf(left.dish) - dishes.indexOf(right.dish));
   const team = cooks.map(({ id }) => ({
     id,
     minutes: 0,
     count: 0,
     busyUntil: -Infinity,
   }));
-  const chronological = [...placed].sort((a, b) => a.startMin - b.startMin);
-  for (const s of chronological
-    .filter((s) => s.step.handsOn)
-    .sort((a, b) => Number(started.has(b.stepId)) - Number(started.has(a.stepId)))) {
-    const free = team.filter((c) => c.busyUntil <= s.startMin);
-    s.crowded = !free.length;
-    const c =
-      team.find((c) => c.id === s.cookId) ??
-      free.find((c) => c.id === s.dish.cookId) ??
-      [...(free.length ? free : team)].sort((a, b) => a.minutes - b.minutes)[0];
-    s.cookId = c.id;
-    c.minutes += s.endMin - s.startMin;
-    c.busyUntil = Math.max(c.busyUntil, s.endMin);
+  const chronological = [...placed].sort((left, right) => left.startMin - right.startMin);
+  for (const slot of chronological
+    .filter((slot) => slot.step.handsOn)
+    .sort((left, right) => Number(started.has(right.stepId)) - Number(started.has(left.stepId)))) {
+    const free = team.filter((cook) => cook.busyUntil <= slot.startMin);
+    slot.crowded = !free.length;
+    const assignedCook =
+      team.find((cook) => cook.id === slot.cookId) ??
+      free.find((cook) => cook.id === slot.dish.cookId) ??
+      [...(free.length ? free : team)].sort((left, right) => left.minutes - right.minutes)[0];
+    slot.cookId = assignedCook.id;
+    assignedCook.minutes += slot.endMin - slot.startMin;
+    assignedCook.busyUntil = Math.max(assignedCook.busyUntil, slot.endMin);
   }
   const tickets: Ticket[] = [];
   const kinds = ["preheat", "out", "do", "in"];
-  function ticket(s: Slot, kind: Ticket["kind"], fireMin: number) {
-    const t: Ticket = {
-      stepId: s.stepId,
-      dishId: s.dish.id,
+  function ticket(slot: Slot, kind: Ticket["kind"], fireMin: number) {
+    const ticket: Ticket = {
+      stepId: slot.stepId,
+      dishId: slot.dish.id,
       fireMin,
       kind,
-      suggestedCookId: s.cookId ?? "",
+      suggestedCookId: slot.cookId ?? "",
     };
-    if (s.ovenId) {
-      t.ovenId = s.ovenId;
-      t.tempC = s.step.ovenTempC;
-      const same = chronological.filter((o) => o.ovenId === s.ovenId);
-      const temp = (m: number) =>
-        Math.max(...same.filter((o) => o.startMin <= m && m < o.endMin).map((o) => o.step.ovenTempC!));
-      if (kind === "preheat") t.tempC = temp(s.startMin);
-      const before = fireMin === same[0].startMin ? temp(fireMin) : temp(fireMin - 1),
-        after = temp(fireMin);
-      if ((kind === "in" || kind === "out") && Number.isFinite(after) && before !== after) t.ovenToC = after;
+    if (slot.ovenId) {
+      ticket.ovenId = slot.ovenId;
+      ticket.tempC = slot.step.ovenTempC;
+      const same = chronological.filter((other) => other.ovenId === slot.ovenId);
+      const temp = (minute: number) =>
+        Math.max(
+          ...same
+            .filter((other) => other.startMin <= minute && minute < other.endMin)
+            .map((other) => other.step.ovenTempC!),
+        );
+      if (kind === "preheat") {
+        ticket.tempC = temp(slot.startMin);
+      }
+      const before = fireMin === same[0].startMin ? temp(fireMin) : temp(fireMin - 1);
+      const after = temp(fireMin);
+      if ((kind === "in" || kind === "out") && Number.isFinite(after) && before !== after) {
+        ticket.ovenToC = after;
+      }
     }
-    tickets.push(t);
+    tickets.push(ticket);
   }
-  for (const s of placed) {
-    const next = s.dish.steps[s.dish.steps.indexOf(s.step) + 1];
-    if (s.ovenId && chronological.find((o) => o.ovenId === s.ovenId) === s)
-      ticket(s, "preheat", s.startMin - k.preheatMin);
-    if (s.step.handsOn) ticket(s, "do", s.startMin);
-    else if (s.step.place === "counter" && s.dish.steps[0] === s.step) ticket(s, "in", s.startMin);
-    else if (s.step.place !== "counter") {
-      ticket(s, "in", s.startMin);
-      if (!next || (!next.handsOn && next.place === "counter")) ticket(s, "out", s.endMin);
+  for (const slot of placed) {
+    const next = slot.dish.steps[slot.dish.steps.indexOf(slot.step) + 1];
+    if (slot.ovenId && chronological.find((other) => other.ovenId === slot.ovenId) === slot) {
+      ticket(slot, "preheat", slot.startMin - kitchen.preheatMin);
+    }
+    if (slot.step.handsOn) {
+      ticket(slot, "do", slot.startMin);
+    } else if (slot.step.place === "counter" && slot.dish.steps[0] === slot.step) {
+      ticket(slot, "in", slot.startMin);
+    } else if (slot.step.place !== "counter") {
+      ticket(slot, "in", slot.startMin);
+      if (!next || (!next.handsOn && next.place === "counter")) {
+        ticket(slot, "out", slot.endMin);
+      }
     }
   }
-  tickets.sort((a, b) => a.fireMin - b.fireMin || kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+  tickets.sort(
+    (left, right) => left.fireMin - right.fireMin || kinds.indexOf(left.kind) - kinds.indexOf(right.kind),
+  );
   const holder = new Map<string, string>();
-  function suggest(t: Ticket) {
-    const dish = dishes.find((d) => d.id === t.dishId)!;
+  function suggest(ticket: Ticket) {
+    const dish = dishes.find((candidate) => candidate.id === ticket.dishId)!;
     return (
       dish.cookId ??
-      chronological.findLast((s) => s.dish === dish && s.cookId && s.endMin <= t.fireMin)?.cookId ??
+      chronological.findLast((slot) => slot.dish === dish && slot.cookId && slot.endMin <= ticket.fireMin)
+        ?.cookId ??
       holder.get(dish.id) ??
-      [...team].sort((a, b) => a.count - b.count)[0].id
+      [...team].sort((left, right) => left.count - right.count)[0].id
     );
   }
-  for (const t of tickets) {
-    if (t.kind === "preheat") continue;
-    t.suggestedCookId ||= suggest(t);
-    holder.set(t.dishId, t.suggestedCookId);
-    team.find((c) => c.id === t.suggestedCookId)!.count++;
+  for (const ticket of tickets) {
+    if (ticket.kind === "preheat") {
+      continue;
+    }
+    ticket.suggestedCookId ||= suggest(ticket);
+    holder.set(ticket.dishId, ticket.suggestedCookId);
+    team.find((cook) => cook.id === ticket.suggestedCookId)!.count++;
   }
-  for (const t of tickets.filter((t) => t.kind === "preheat")) {
-    t.suggestedCookId = tickets.find(
-      (o) => o.stepId === t.stepId && (o.kind === "do" || o.kind === "in"),
+  for (const ticket of tickets.filter((ticket) => ticket.kind === "preheat")) {
+    ticket.suggestedCookId = tickets.find(
+      (job) => job.stepId === ticket.stepId && (job.kind === "do" || job.kind === "in"),
     )!.suggestedCookId;
   }
   return {
-    steps: placed.map(({ dish, step, ...s }) => s),
+    steps: placed.map(({ dish, step, ...timing }) => timing),
     tickets,
     clashes,
     waits,

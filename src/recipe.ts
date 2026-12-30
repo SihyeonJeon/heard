@@ -12,9 +12,13 @@ function durations(sentence: string) {
   const masked = sentence
     .split("")
     .map((character) => {
-      if (character === "(") depth++;
+      if (character === "(") {
+        depth++;
+      }
       const visible = depth === 0;
-      if (character === ")") depth = Math.max(0, depth - 1);
+      if (character === ")") {
+        depth = Math.max(0, depth - 1);
+      }
       return visible ? character : " ";
     })
     .join("");
@@ -22,8 +26,12 @@ function durations(sentence: string) {
 }
 function countMinutes(matches: RegExpMatchArray[]) {
   return matches.reduce((sum, match) => {
-    if (match[1]) return sum + Math.max(Number(match[1]), Number(match[2]));
-    if (match[3]) return sum + Number(match[3]) * 60 + Number(match[4] ?? 0);
+    if (match[1]) {
+      return sum + Math.max(Number(match[1]), Number(match[2]));
+    }
+    if (match[3]) {
+      return sum + Number(match[3]) * 60 + Number(match[4] ?? 0);
+    }
     return sum + Number(match[5]);
   }, 0);
 }
@@ -62,9 +70,13 @@ export function parseRecipe(text: string) {
   let previousTemperature: number | undefined;
   const run: Instruction[] = [];
   function flush(final: boolean) {
-    if (!run.length) return;
+    if (!run.length) {
+      return;
+    }
     const timed = run.some((instruction) => instruction.timed);
-    if (final && !timed && steps.length) return;
+    if (final && !timed && steps.length) {
+      return;
+    }
     const minutes = timed
       ? run.reduce((total, instruction) => total + instruction.minutes, 0)
       : run.length <= 2
@@ -85,8 +97,12 @@ export function parseRecipe(text: string) {
   }
   for (const sentence of sentences(text)) {
     const instruction = classify(sentence);
-    if (instruction.tempC !== undefined) previousTemperature = instruction.tempC;
-    if (!instruction.timed && /^(pre-?heat|heat)\b.*\boven\b/i.test(sentence)) continue;
+    if (instruction.tempC !== undefined) {
+      previousTemperature = instruction.tempC;
+    }
+    if (!instruction.timed && /^(pre-?heat|heat)\b.*\boven\b/i.test(sentence)) {
+      continue;
+    }
     if (!instruction.timed || !instruction.unattended) {
       run.push(instruction);
       continue;
@@ -118,32 +134,44 @@ export function parseRecipe(text: string) {
   });
 }
 export function hold(steps: { place: Step["place"]; isRest: boolean }[]) {
-  const last = steps.findLast((s) => !s.isRest);
+  const last = steps.findLast((step) => !step.isRest);
   return last ? { oven: 10, hob: 20, counter: 60 }[last.place] : undefined;
 }
 type ObjectData = Record<string, unknown>;
 function findRecipe(data: unknown): ObjectData | undefined {
-  if (!data || typeof data !== "object") return;
-  const d = data as ObjectData;
-  if ([d["@type"]].flat().includes("Recipe")) return d;
-  for (const item of Object.values(d)) {
+  if (!data || typeof data !== "object") {
+    return;
+  }
+  const object = data as ObjectData;
+  if ([object["@type"]].flat().includes("Recipe")) {
+    return object;
+  }
+  for (const item of Object.values(object)) {
     const found = findRecipe(item);
-    if (found) return found;
+    if (found) {
+      return found;
+    }
   }
 }
 function lines(input: unknown): string[] {
-  if (typeof input === "string") return [input];
-  if (Array.isArray(input)) return input.flatMap(lines);
-  if (!input || typeof input !== "object") return [];
-  const d = input as ObjectData;
-  return lines(d.itemListElement ?? d.text);
+  if (typeof input === "string") {
+    return [input];
+  }
+  if (Array.isArray(input)) {
+    return input.flatMap(lines);
+  }
+  if (!input || typeof input !== "object") {
+    return [];
+  }
+  const instruction = input as ObjectData;
+  return lines(instruction.itemListElement ?? instruction.text);
 }
 export function extract(html: string) {
-  for (const m of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      const d = findRecipe(JSON.parse(m[1]));
-      if (d) {
-        const { name, recipeYield, prepTime, cookTime, totalTime, recipeInstructions } = d;
+      const recipe = findRecipe(JSON.parse(match[1]));
+      if (recipe) {
+        const { name, recipeYield, prepTime, cookTime, totalTime, recipeInstructions } = recipe;
         return {
           title: String(name ?? ""),
           recipeYield,
@@ -159,30 +187,35 @@ export function extract(html: string) {
   }
 }
 export function verified(markdown: string, steps: string[]) {
-  const normalize = (s: string) => s.replace(/\s+/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim();
+  const normalize = (text: string) =>
+    text.replace(/\s+/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim();
   const page = normalize(markdown);
-  return steps.filter((s) => page.includes(normalize(s))).join("\n");
+  return steps.filter((instruction) => page.includes(normalize(instruction))).join("\n");
 }
 
 function temperature(sentence: string) {
   const matches = Array.from(sentence.matchAll(/\b(\d{2,3})\s*°?\s*(C|F)\b/gi))
-    .map((m) => {
-      const fahrenheit = m[2].toUpperCase() === "F";
+    .map((match) => {
+      const fahrenheit = match[2].toUpperCase() === "F";
       return {
-        m,
-        value: fahrenheit ? Math.round((+m[1] - 32) / 9) * 5 : +m[1],
+        match,
+        value: fahrenheit ? Math.round((+match[1] - 32) / 9) * 5 : +match[1],
         fan:
-          /\bfan *$/i.test(sentence.slice(0, m.index)) ||
-          /^ *fan\b/i.test(sentence.slice(m.index + m[0].length)),
+          /\bfan *$/i.test(sentence.slice(0, match.index)) ||
+          /^ *fan\b/i.test(sentence.slice(match.index + match[0].length)),
       };
     })
-    .filter((x) => x.value >= 100 && x.value <= 300);
-  const setting = matches.find((x) => !x.fan) ?? matches[0];
+    .filter((candidate) => candidate.value >= 100 && candidate.value <= 300);
+  const setting = matches.find((candidate) => !candidate.fan) ?? matches[0];
   return setting;
 }
 export function marks(sentence: string) {
-  const matches = durations(sentence),
-    temp = temperature(sentence)?.m;
-  if (temp) matches.push(temp);
-  return matches.sort((a, b) => a.index - b.index).map((m) => [m.index, m.index + m[0].length]);
+  const matches = durations(sentence);
+  const temp = temperature(sentence)?.match;
+  if (temp) {
+    matches.push(temp);
+  }
+  return matches
+    .sort((left, right) => left.index - right.index)
+    .map((match) => [match.index, match.index + match[0].length]);
 }

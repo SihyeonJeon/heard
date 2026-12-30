@@ -6,32 +6,40 @@ type Board = {
   cooks: Doc<"cooks">[];
   tickets: Doc<"tickets">[];
 };
-export function keyTerms(b: Board) {
-  const names = b.dishes.map((d) => d.name);
-  return [...names.flatMap((n) => terms(n, names)), ...b.cooks.map((c) => c.name)];
+export function keyTerms(board: Board) {
+  const names = board.dishes.map((dish) => dish.name);
+  return [...names.flatMap((name) => terms(name, names)), ...board.cooks.map((member) => member.name)];
 }
-export function resolve(text: string, b: Board) {
+export function resolve(text: string, board: Board) {
   const parsed = parseCall(
     text,
-    b.dishes.map((d) => ({
-      id: d._id,
-      name: d.name,
-      running: b.steps.some(
-        (s) => s.dishId === d._id && s.actualStart !== undefined && s.actualEnd === undefined,
+    board.dishes.map((dish) => ({
+      id: dish._id,
+      name: dish.name,
+      running: board.steps.some(
+        (step) => step.dishId === dish._id && step.actualStart !== undefined && step.actualEnd === undefined,
       ),
     })),
   );
-  if (!parsed) return null;
+  if (!parsed) {
+    return null;
+  }
   if (parsed.action === "next") {
-    const cook = b.cooks.find((c) => c.name.toLowerCase() === parsed.name);
-    if (!cook) return null;
+    const cook = board.cooks.find((member) => member.name.toLowerCase() === parsed.name);
+    if (!cook) {
+      return null;
+    }
     return {
       cookId: cook._id,
-      next: b.tickets.find((t) => !t.doneAt && (t.takenBy ?? t.suggestedCookId) === cook._id),
+      next: board.tickets.find(
+        (ticket) => !ticket.doneAt && (ticket.takenBy ?? ticket.suggestedCookId) === cook._id,
+      ),
     };
   }
-  const dishId = b.dishes.find((d) => d._id === parsed.dishId)?._id;
-  if (parsed.action === "clarify") return { clarify: dishId };
+  const dishId = board.dishes.find((dish) => dish._id === parsed.dishId)?._id;
+  if (parsed.action === "clarify") {
+    return { clarify: dishId };
+  }
   return {
     apply: { action: parsed.action, minutes: parsed.minutes, dishId, via: "voice" as const, heard: text },
   };

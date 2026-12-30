@@ -1,11 +1,11 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import { plan } from "../../convex/engine";
 type Dinner = Doc<"dinners">;
-export const epoch = (d: Dinner, m: number) =>
-  d.clockAnchorReal + ((m - d.clockAnchorMin) * 60000) / d.clockRate;
-export const minute = (d: Dinner, at = Date.now()) =>
-  d.clockAnchorMin + ((at - d.clockAnchorReal) * d.clockRate) / 60000;
-export const nowMin = (d: Dinner) => Math.floor(minute(d) + 1e-7);
+export const epoch = (dinner: Dinner, offsetMin: number) =>
+  dinner.clockAnchorReal + ((offsetMin - dinner.clockAnchorMin) * 60000) / dinner.clockRate;
+export const minute = (dinner: Dinner, at = Date.now()) =>
+  dinner.clockAnchorMin + ((at - dinner.clockAnchorReal) * dinner.clockRate) / 60000;
+export const nowMin = (dinner: Dinner) => Math.floor(minute(dinner) + 1e-7);
 export function preview(data: {
   dinner: Dinner;
   kitchen: Doc<"kitchens">;
@@ -16,40 +16,42 @@ export function preview(data: {
   clashes: Doc<"clashes">[];
   tickets: Doc<"tickets">[];
 }) {
-  const { dinner: d, kitchen, ovens, cooks, dishes, steps, clashes, tickets } = data;
-  const base = d.serveMin;
+  const { dinner, kitchen, ovens, cooks, dishes, steps, clashes, tickets } = data;
+  const base = dinner.serveMin;
   const fixed = steps
-    .filter((s) => s.actualStart !== undefined)
-    .map((s) => {
-      const t = tickets.find((t) => t.dishStepId === s._id && t.kind === "do");
+    .filter((step) => step.actualStart !== undefined)
+    .map((step) => {
+      const ticket = tickets.find(
+        (candidate) => candidate.dishStepId === step._id && candidate.kind === "do",
+      );
       return {
-        stepId: s._id,
-        startMin: Math.round(minute(d, s.actualStart) - base),
-        endMin: Math.round(minute(d, s.actualEnd ?? s.plannedEnd) - base),
-        ovenId: s.ovenId,
-        cookId: t?.takenBy ?? t?.suggestedCookId,
+        stepId: step._id,
+        startMin: Math.round(minute(dinner, step.actualStart) - base),
+        endMin: Math.round(minute(dinner, step.actualEnd ?? step.plannedEnd) - base),
+        ovenId: step.ovenId,
+        cookId: ticket?.takenBy ?? ticket?.suggestedCookId,
       };
     });
   return plan(
-    { ...kitchen, ovens: ovens.map((o) => ({ ...o, id: o._id })) },
+    { ...kitchen, ovens: ovens.map((oven) => ({ ...oven, id: oven._id })) },
     dishes.map((dish) => ({
       ...dish,
       id: dish._id,
       steps: steps
-        .filter((s) => s.dishId === dish._id)
-        .sort((a, b) => a.order - b.order)
-        .map((s) => ({
-          ...s,
-          id: s._id,
-          text: s.sentence,
-          ovenTempC: s.tempC,
+        .filter((step) => step.dishId === dish._id)
+        .sort((left, right) => left.order - right.order)
+        .map((step) => ({
+          ...step,
+          id: step._id,
+          text: step.sentence,
+          ovenTempC: step.tempC,
         })),
     })),
-    cooks.map((c) => ({ ...c, id: c._id })),
+    cooks.map((cook) => ({ ...cook, id: cook._id })),
     {
       fixed,
       shared: clashes,
-      now: d.status === "cooking" ? nowMin(d) - base : undefined,
+      now: dinner.status === "cooking" ? nowMin(dinner) - base : undefined,
     },
   );
 }
