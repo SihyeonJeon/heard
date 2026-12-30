@@ -13,7 +13,7 @@
 - **Auth:** none. A kitchen opens with its random link, and every function checks that the dinner, dish, ticket and cook it is given belong to that kitchen
 - **AI models:** assemblyai-stt-3-7-realtime-agent (speech to text). The timetable, the oven clashes and the reading of spoken calls are plain code with tests
 - **Started:** 2026-12-30T11:20:05Z
-- **Last updated:** 2026-12-30T13:10:00Z
+- **Last updated:** 2026-12-30T13:00:00Z
 
 ## What is new here
 
