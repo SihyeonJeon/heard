@@ -1,6 +1,6 @@
 import { Appliances, More } from "../Appliances";
-import { useEffect, useState } from "react";
-import { display, cap, duration, running, type Live, type Ticket } from "../display";
+import { useEffect, useRef, useState } from "react";
+import { ticketTimer, possession, display, cap, duration, running, type Live, type Ticket } from "../display";
 import { Quote, Clash, Timeline } from "../Timeline";
 import { Pass, useCalls } from "../voice/Pass";
 type Send = ReturnType<typeof useCalls>["send"];
@@ -20,14 +20,7 @@ function Job({
   const { title, now, time, cook, last, oven, shelf } = display(board, pretend ? undefined : session.cookId);
   const step = board.steps.find((candidate) => candidate._id === ticket.dishStepId)!;
   const diff = now - ticket.fireMin;
-  const age = ticket.doneAt ? "done" : diff > 2 ? "late" : diff >= 0 ? "due" : "";
-  const timer = ticket.doneAt
-    ? "done " + time(ticket.doneAt)
-    : diff > 2
-      ? diff + " min late"
-      : diff >= 0
-        ? "now"
-        : "in " + duration(-diff);
+  const { age, timer } = ticketTimer(ticket, now, step.plannedEnd, board.dinner, time);
   const measure = last(step);
   const kind = ticket.kind;
   const held = ticket.takenBy === session.cookId;
@@ -90,11 +83,7 @@ function Job({
                 )}
               </div>
             ))}
-          {ticket.takenBy && (
-            <p className="t-held">
-              {held && !pretend ? "You have this." : cook(ticket.takenBy) + " has this."}
-            </p>
-          )}
+          {ticket.takenBy && <p className="t-held">{possession(cook(ticket.takenBy))} this.</p>}
         </>
       )}
     </article>
@@ -123,10 +112,19 @@ export function Cook({
   const todo = tickets.filter((ticket) => !ticket.doneAt);
   const chosen = todo.find((ticket) => ticket._id === selected);
   const clash = clashes.find((clash) => clash._id === selected);
+  const previousBig = useRef<string | undefined>(undefined);
   const done = tickets
-    .filter((ticket) => ticket.doneAt && Date.now() - ticket.doneAt < 4000 && mine(ticket))
+    .filter(
+      (ticket) =>
+        ticket.doneAt &&
+        Date.now() - ticket.doneAt < 4000 &&
+        (dinner.isSample ? previousBig.current === ticket._id : mine(ticket)),
+    )
     .sort((left, right) => right.doneAt! - left.doneAt!)[0];
   const featuredTicket = chosen ?? done ?? todo.find(mine) ?? todo[0];
+  useEffect(() => {
+    previousBig.current = clash ? undefined : featuredTicket?._id;
+  }, [clash, featuredTicket]);
   useEffect(() => {
     if (selected && !chosen && !clash) {
       pick("");

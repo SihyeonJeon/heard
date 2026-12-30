@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen, speak } from "./pass";
 import { keyTerms, resolve } from "./resolve";
-import { display, running, type Live } from "../display";
+import { possession, display, running, type Live } from "../display";
 import type { Id } from "../../convex/_generated/dataModel";
 type Notice = { words: string; text: string; at: number; until: number; pick?: Id<"dishes"> };
 export function useCalls(session: Live, pretend = false) {
@@ -78,9 +78,7 @@ export function useCalls(session: Live, pretend = false) {
     const dish = name(call.dishId);
     const text =
       call.action === "heard" && ticket
-        ? (call.cookId === session.cookId && !pretend ? "You have " : cook(call.cookId) + " has ") +
-          title(ticket) +
-          "."
+        ? possession(cook(call.cookId)) + " " + title(ticket) + "."
         : call.action === "done"
           ? dish + " done."
           : call.action === "more"

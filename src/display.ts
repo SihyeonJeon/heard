@@ -95,3 +95,29 @@ export function display(board: Board, me?: string) {
   });
   return { name, cook, time, oven, wall, title, positions, shelf, last, clashes, now, waits };
 }
+
+export function possession(cookName: string) {
+  return cookName === "You" ? "You have" : cookName + " has";
+}
+export function ticketTimer(
+  ticket: Pick<Ticket, "doneAt" | "fireMin" | "kind" | "takenBy">,
+  now: number,
+  plannedEnd: number,
+  dinner: Doc<"dinners">,
+  time: (at: number) => string,
+) {
+  if (ticket.doneAt) {
+    return { age: "done", timer: "done " + time(ticket.doneAt) };
+  }
+  if (ticket.kind === "do" && ticket.takenBy) {
+    const over = now - Math.round(minute(dinner, plannedEnd));
+    return over > 0
+      ? { age: "late", timer: over + " min over" }
+      : { age: "due", timer: "until " + time(plannedEnd) };
+  }
+  const elapsed = now - ticket.fireMin;
+  if (elapsed > 2) {
+    return { age: "late", timer: elapsed + " min late" };
+  }
+  return elapsed >= 0 ? { age: "due", timer: "now" } : { age: "", timer: "in " + duration(-elapsed) };
+}

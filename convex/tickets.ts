@@ -2,6 +2,8 @@ import { internalMutation, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { access, dinner } from "./kitchens";
+import { board } from "./plan";
+import { sampleTask } from "../src/data/sample";
 import { change } from "../src/data/transitions";
 
 const ticketArgs = { ...access, ticketId: v.id("tickets"), cookId: v.id("cooks") };
@@ -42,11 +44,7 @@ export const fire = internalMutation({
       });
     }
     if (meal.isSample) {
-      await ctx.scheduler.runAt(
-        ticket.fireAt + (ticket.kind === "do" ? 0 : 60000 / meal.clockRate),
-        internal.tickets.tick,
-        args,
-      );
+      await ctx.scheduler.runAt(ticket.fireAt, internal.tickets.tick, args);
     }
   },
 });
@@ -60,32 +58,31 @@ export const tick = internalMutation({
       return;
     }
     const meal = await ctx.db.get(ticket.dinnerId);
-    const cookId = ticket.takenBy ?? ticket.suggestedCookId;
-    if (!meal?.isSample || meal.status !== "cooking" || !(await ctx.db.get(cookId))?.isPretend) {
+    if (!meal?.isSample || meal.status !== "cooking") {
       return;
     }
-    if (ticket.kind === "do" && ticket.takenBy) {
-      const end = (await ctx.db.get(ticket.dishStepId))!.plannedEnd;
-      if (end > Date.now()) {
-        await ctx.scheduler.runAt(end, internal.tickets.tick, args);
-        return;
-      }
+    const { cooks, tickets, steps } = await board(ctx, meal);
+    const step = steps.find((candidate) => candidate._id === ticket.dishStepId);
+    if (!step) {
+      return;
     }
-    const action =
-      ticket.kind === "do"
-        ? ticket.takenBy
-          ? "done"
-          : "heard"
-        : ticket.kind === "preheat"
-          ? "heard"
-          : ticket.kind;
-    const result = await change(ctx, meal, { ...args, via: "tap", cookId, action });
+    const task = sampleTask(meal, ticket, cooks, tickets, step.plannedEnd, Date.now());
+    if (!task) {
+      return;
+    }
+    if (task.waitUntil !== undefined) {
+      await ctx.scheduler.runAt(task.waitUntil, internal.tickets.tick, args);
+      return;
+    }
+    const { cookId, action, startMin } = task;
+    const result = await change(ctx, meal, { ...args, via: "tap", cookId, action }, startMin);
     if (result.ok && ticket.kind === "do" && action === "heard") {
-      await ctx.scheduler.runAt(
-        (await ctx.db.get(ticket.dishStepId))!.plannedEnd,
-        internal.tickets.tick,
-        args,
-      );
+      const end = (await ctx.db.get(ticket.dishStepId))!.plannedEnd;
+      if (end <= Date.now()) {
+        await change(ctx, (await ctx.db.get(meal._id))!, { ...args, via: "tap", cookId, action: "done" });
+      } else {
+        await ctx.scheduler.runAt(end, internal.tickets.tick, args);
+      }
     }
   },
 });

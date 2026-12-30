@@ -22,7 +22,12 @@ async function counter(ctx: MutationCtx, steps: Step[], step: Step, start?: numb
     await ctx.db.patch(next._id, { actualStart: start });
   }
 }
-export async function change(ctx: MutationCtx, dinner: Doc<"dinners">, args: Request) {
+export async function change(
+  ctx: MutationCtx,
+  dinner: Doc<"dinners">,
+  args: Request,
+  sampleStartMin?: number,
+) {
   const data = await board(ctx, dinner);
   const db = ctx.db;
   const dinnerId = dinner._id;
@@ -32,7 +37,7 @@ export async function change(ctx: MutationCtx, dinner: Doc<"dinners">, args: Req
     throw Error("Dinner unavailable");
   }
   const time = Date.now();
-  const now = nowMin(dinner);
+  const now = dinner.isSample && sampleStartMin !== undefined ? sampleStartMin : nowMin(dinner);
   const at = epoch(dinner, now);
   let ticket = tickets.find((candidate) => candidate._id === args.ticketId);
   if ((args.ticketId && !ticket) || (args.dishId && !data.dishes.some((dish) => dish._id === args.dishId))) {
