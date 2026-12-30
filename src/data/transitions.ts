@@ -33,8 +33,12 @@ export async function change(
   const dinnerId = dinner._id;
   const { tickets, steps, cooks } = data;
   const { action, via, heard, cookId, minutes } = args;
-  if (dinner.status !== "cooking" || !cooks.some((cook) => cook._id === cookId)) {
+  if (!cooks.some((cook) => cook._id === cookId)) {
     throw Error("Dinner unavailable");
+  }
+  // A tap can land in the moment dinner is served; the phone gets a refusal, never an error.
+  if (dinner.status !== "cooking") {
+    return { ok: false, reason: "Dinner over" };
   }
   const time = Date.now();
   const now = dinner.isSample && sampleStartMin !== undefined ? sampleStartMin : nowMin(dinner);
