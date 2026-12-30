@@ -13,7 +13,7 @@
 - **Auth:** none. A kitchen opens with its random link, and every function checks that the dinner, dish, ticket and cook it is given belong to that kitchen
 - **AI models:** assemblyai-stt-3-7-realtime-agent (speech to text). The timetable, the oven clashes and the reading of spoken calls are plain code with tests
 - **Started:** 2026-12-30T11:20:05Z
-- **Last updated:** 2026-12-30T13:21:00Z
+- **Last updated:** 2026-12-30T13:46:00Z
 
 ## What is new here
 
@@ -91,3 +91,7 @@ Deployed to Convex with static hosting on the same deployment. The table under "
 ### 2026-12-30 13:10Z · 2d184e7
 
 Found with two browser windows in one kitchen on the live app, both pressing Heard on the same ticket in the same instant: the server gave the job to one cook, and the other phone said "Heard that, did nothing." The phone now names the holder: "Sam has this."
+
+### 2026-12-30 13:29Z · 62e4fd1
+
+Found while recording the live first screen at its real size: after **Heard**, the strip that names the job pushed the page down and **Done** sat under the "Listen at the pass" bar. The strip now floats over the oven, so the buttons stay where they were. Checked on the live deployment at 1280 and 390 wide by pressing at the drawn positions: Heard, Done and +20 each landed on their button, and the phone had not scrolled.
